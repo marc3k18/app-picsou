@@ -1,0 +1,5 @@
+storage/
+*.bak*
+*.avant*
+venv/
+__pycache__/
