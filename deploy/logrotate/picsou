@@ -7,4 +7,6 @@
     missingok
     notifempty
     copytruncate
+    # Explicit owner: Ubuntu's /var/log is group-writable (syslog), and logrotate then refuses to rotate without "su".
+    su root root
 }
