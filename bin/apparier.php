@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// Apparie les virements et paiements déjà importés (R-04), puis met les mouvements restés seuls dans « Mouvements à confirmer ».
-// Usage : runuser -u picsou -- php bin/apparier.php [--essai]   (--essai : compte sans écrire)
+// Pairs already imported transfers and payments (R-04), then puts movements left alone in "Movements to confirm".
+// Usage: runuser -u picsou -- php bin/apparier.php [--essai]   (--essai: count without writing)
 if (PHP_SAPI !== 'cli') exit;
 if (function_exists('posix_getuid') && posix_getuid() === 0) { fwrite(STDERR, "Lance-moi sous l'usager picsou.\n"); exit(1); }
 require __DIR__ . '/../src/bootstrap.php';

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// Crée un lien d'inscription à usage unique (clés d'accès et mot de passe de secours). Seule façon d'inscrire une première clé.
-// Usage (en root) : runuser -u picsou -- php /var/www/picsou/bin/lien-inscription.php
+// Creates a single-use registration link (passkeys and backup password). The only way to register a first passkey.
+// Usage (as root): runuser -u picsou -- php /var/www/picsou/bin/lien-inscription.php
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../src/bootstrap.php';
 restore_exception_handler();

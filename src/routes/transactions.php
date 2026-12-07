@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-/* Transactions, À classer, détail d'une transaction (classer, nature, ventilation, ignorer, doublon probable, jumelage). */
+/* Transactions, To classify, transaction detail (classify, nature, split, ignore, likely duplicate, matching). */
 
 final class ConfirmerIgnorer extends Exception {}
 
 if ($chemin === '/transactions' && in_array($methode, ['GET', 'POST'], true)) {
-    // La recherche passe par POST : aucun nom de marchand ni montant dans les adresses (journaux Apache).
+    // Search goes through POST: no merchant name or amount in URLs (Apache logs).
     $src = $methode === 'POST' ? $_POST : $_GET;
     $f = ['recherche' => $methode === 'POST' ? mb_substr(trim((string)($src['q'] ?? '')), 0, 60) : '', 'categorie' => (int)($src['categorie'] ?? 0) ?: null,
           'debut' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($src['debut'] ?? '')) ? $src['debut'] : null,
@@ -22,7 +22,7 @@ if ($chemin === '/transactions' && in_array($methode, ['GET', 'POST'], true)) {
         . '<button class="bouton secondaire">Filtrer</button></form>';
     $h .= '<ul class="liste carte">' . ($tx ? implode('', array_map('ligne_tx', $tx)) : '<li>Aucune transaction.</li>') . '</ul>';
     if ($pg['suite']) {
-        // Page suivante : un formulaire POST qui garde la recherche hors de l'adresse.
+        // Next page: a POST form that keeps the search out of the URL.
         $h .= form_post('/transactions', cache('q', $f['recherche']) . cache('categorie', (string)($f['categorie'] ?? '')) . cache('debut', (string)($f['debut'] ?? ''))
             . cache('fin', (string)($f['fin'] ?? '')) . cache('vie', (string)($f['vie'] ?? '')) . cache('avant_jour', $pg['suite'][0]) . cache('avant_id', (string)$pg['suite'][1])
             . '<button class="bouton secondaire large">Voir les suivantes</button>');
@@ -32,7 +32,7 @@ if ($chemin === '/transactions' && in_array($methode, ['GET', 'POST'], true)) {
 }
 
 if ($chemin === '/a-classer' && $methode === 'GET') {
-    // Une carte par marchand : une seule liste de catégories, une règle, un bouton pour toutes ses lignes (R-10).
+    // One card per merchant: a single category list, a rule, one button for all its lines (R-10).
     $groupes = a_classer_par_marchand();
     $tx = array_merge([], ...array_map(fn($g) => $g['lignes'], array_values($groupes)));
     $total = -array_sum(array_map(fn($t) => (int)$t['montant_cents'], $tx));
@@ -50,7 +50,7 @@ if ($chemin === '/a-classer' && $methode === 'GET') {
             . '<details><summary>Voir les lignes</summary><ul class="liste">' . implode('', array_map($une, $g['lignes'])) . '</ul></details></section>';
     }
     if (!$tx) $h .= '<p class="carte">Tout est classé.</p>';
-    // Mouvements à confirmer (R-04) : virements et paiements sans contrepartie dans un compte suivi.
+    // Movements to confirm (R-04): transfers and payments without a counterpart in a tracked account.
     $mv = transactions_liste(['classement' => 'a_classer', 'vie' => 'active', 'natures' => ['virement', 'paiement_carte', 'revenu']], reglage('liste_max'));
     $mv = array_values(array_filter($mv, fn($t) => $t['etat_banque'] !== 'disparue' && $t['lien_virement_id'] === null));
     if ($mv) {
@@ -205,7 +205,7 @@ if (preg_match('#^/transaction/(\d+)$#', $chemin, $mm) && $methode === 'POST') {
                     $parts[] = [$cat, $c];
                 }
                 $signe = (int)$t['montant_cents'] < 0 ? -1 : 1;
-                if (count($parts) < 2) throw new RuntimeException('Une ventilation demande au moins deux parts.'); // technique
+                if (count($parts) < 2) throw new RuntimeException('Une ventilation demande au moins deux parts.'); // technical
                 if (array_sum(array_column($parts, 1)) !== abs((int)$t['montant_cents'])) throw new RuntimeException('La somme des parts doit égaler le montant de la transaction.');
                 q('DELETE FROM ventilations WHERE transaction_id = ?', [$id]);
                 foreach ($parts as [$cat, $c]) q('INSERT INTO ventilations (transaction_id, categorie_id, montant_cents) VALUES (?, ?, ?)', [$id, $cat, $signe * $c]);
@@ -230,7 +230,7 @@ if (preg_match('#^/transaction/(\d+)$#', $chemin, $mm) && $methode === 'POST') {
         });
         flash('Enregistré.');
     } catch (ConfirmerIgnorer) {
-        // Ignorer demande une confirmation (R-21).
+        // Ignoring asks for confirmation (R-21).
         $h = '<section class="carte"><h2>Ignorer cette transaction ?</h2><p>' . e(($t['marchand'] ?: $t['marchand_brut']) . ', ' . montant_format((int)$t['montant_cents']) . ', ' . date_longue($t['date_tx']))
             . '</p><p class="petit">Elle ne comptera plus nulle part. Tu pourras la réactiver depuis sa fiche.</p><div class="boutons">'
             . form_post("/transaction/$id", cache('action', 'ignorer') . cache('etape', 'appliquer') . '<button class="bouton">Confirmer</button>')
@@ -243,7 +243,7 @@ if (preg_match('#^/transaction/(\d+)$#', $chemin, $mm) && $methode === 'POST') {
 }
 
 if ($chemin === '/export' && $methode === 'POST') {
-    if (!auth_recente()) rediriger('/reconfirmer'); // toutes tes transactions d'un coup : confirmer que c'est toi (R-46)
+    if (!auth_recente()) rediriger('/reconfirmer'); // all your transactions at once: confirm it is really you (R-46)
     entetes();
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="picsou-transactions-' . aujourdhui() . '.csv"');
@@ -252,9 +252,9 @@ if ($chemin === '/export' && $methode === 'POST') {
     $st = q('SELECT t.*, c.nom cat, k.nom compte FROM transactions t LEFT JOIN categories c ON c.id = t.categorie_id LEFT JOIN comptes k ON k.id = t.compte_id ORDER BY t.date_tx, t.id');
     while ($t = $st->fetch()) {
         $champs = [$t['date_achat'] ?? $t['date_tx'], $t['date_tx'], str_replace(["\u{202F}$", "\u{202F}"], ['', ''], montant_format((int)$t['montant_cents'])), $t['marchand'], $t['marchand_brut'], NATURES[$t['nature']] ?? $t['nature'], $t['cat'] ?? '', $t['compte'] ?? '', $t['mode'], $t['source'], $t['etat_banque'], $t['etat_vie'], $t['note'] ?? ''];
-        // Le montant est produit par Picsou (jamais du texte venu de l'extérieur) : pas d'apostrophe devant le signe moins.
+        // The amount is produced by Picsou (never text coming from outside): no apostrophe before the minus sign.
         $cellules = array_map(fn($v) => csv_cellule((string)$v), $champs);
-        $cellules[2] = '"' . $champs[2] . '"'; // technique : colonne du montant
+        $cellules[2] = '"' . $champs[2] . '"'; // technical: amount column
         fwrite($out, implode(';', $cellules) . "\r\n");
     }
     journaliser('export', 'transactions CSV');

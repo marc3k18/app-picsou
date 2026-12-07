@@ -1,4 +1,4 @@
-// Service worker de Picsou : seulement une liste fermée de fichiers statiques versionnés. Jamais une page ni une donnée.
+// Picsou service worker: only a closed list of versioned static files. Never a page, never data.
 const CACHE = 'picsou-v0.12.0';
 const STATIC = ['/app.css?v=0.12.0', '/app.js?v=0.12.0', '/icon-192.png', '/embleme.png', '/vendor/echarts-6.1.0.min.js',
   '/polices/archivo-latin.woff2', '/polices/inter-400.woff2', '/polices/inter-500.woff2', '/polices/inter-600.woff2', '/polices/inter-700.woff2', '/polices/space-grotesk-500.woff2', '/polices/space-grotesk-700.woff2'];

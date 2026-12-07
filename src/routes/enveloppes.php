@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/* Enveloppes (fonctions 1, 2, 4, 5, 6, 9) et Remplir (fonction 3). */
+/* Envelopes (functions 1, 2, 4, 5, 6, 9) and Fill (function 3). */
 
 function carte_enveloppe(array $e): string
 {
@@ -11,7 +11,7 @@ function carte_enveloppe(array $e): string
             . '<span class="repere" data-pos="' . intdiv(100 * max(0, $e['jours_periode'] - $e['jours_restants']), max(1, $e['jours_periode'])) . '"></span></div>'
         . '<div class="ligne-titre petit">' . etat_badge($e['etat']) . '<span>' . ($e['par_jour'] !== null ? e(montant_format($e['par_jour'])) . ' par jour' : ($e['reste'] < 0 ? 'dépassé de ' . e(montant_format(-$e['reste'])) : 'plus rien')) . '</span></div>';
     if ($e['report'] && $e['report'] !== 0 && isset($e['chaine']) && count($e['chaine']) > 1) {
-        $h .= '<p class="puce-report">' . e(montant_format($e['report'], true)) . ' reporté' . ($annuel ? '' : ' de ' . MOIS[(int)substr(periode_precedente(periode_mois(aujourdhui())), 5, 2) - 1]) . '</p>'; // technique
+        $h .= '<p class="puce-report">' . e(montant_format($e['report'], true)) . ' reporté' . ($annuel ? '' : ' de ' . MOIS[(int)substr(periode_precedente(periode_mois(aujourdhui())), 5, 2) - 1]) . '</p>'; // technical
     }
     return $h . '</a>';
 }
@@ -20,7 +20,7 @@ if ($chemin === '/enveloppes' && $methode === 'GET') {
     $auj = aujourdhui();
     $envs = etats_enveloppes($auj);
     $mens = array_filter($envs, fn($e) => $e['periode'] === 'mois');
-    $h = entete_page('Enveloppes', ucfirst(MOIS[(int)substr($auj, 5, 2) - 1]) . ', ' . jours_restants($auj, periode_mois($auj)) . ' jours restants'); // technique
+    $h = entete_page('Enveloppes', ucfirst(MOIS[(int)substr($auj, 5, 2) - 1]) . ', ' . jours_restants($auj, periode_mois($auj)) . ' jours restants'); // technical
     $h .= '<section class="carte ligne-titre"><div><p class="petit">Total restant</p><p class="moyen">' . e(montant_court(array_sum(array_column($mens, 'reste')))) . ' <span class="petit">sur ' . e(montant_court(array_sum(array_column($mens, 'disponible')))) . '</span></p></div><a class="bouton" href="/remplir">Remplir</a></section>';
     foreach ($envs as $e) $h .= carte_enveloppe($e);
     if (!$envs) $h .= '<p>Aucune enveloppe. Crée-les dans <a href="/admin/enveloppes">Administration</a>.</p>';
@@ -41,7 +41,7 @@ if ($chemin === '/transfert' && $methode === 'POST') {
     $per = fn($id) => $env[$id]['periode'] === 'annee' ? periode_annee(aujourdhui()) : periode_mois(aujourdhui());
     $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 200) ?: null;
     transaction(function () use ($de, $vers, $c, $groupe, $per, $note) {
-        // Deux jambes, somme nulle, journalisé. Aucun effet sur le disponible du jour.
+        // Two legs, zero sum, logged. No effect on today's available amount.
         q('INSERT INTO mouvements_enveloppe (type, categorie_id, periode, montant_cents, groupe_id, note, cree_le) VALUES (\'transfert\', ?, ?, ?, ?, ?, ?)', [$de, $per($de), -$c, $groupe, $note, maintenant_utc()]);
         q('INSERT INTO mouvements_enveloppe (type, categorie_id, periode, montant_cents, groupe_id, note, cree_le) VALUES (\'transfert\', ?, ?, ?, ?, ?, ?)', [$vers, $per($vers), $c, $groupe, $note, maintenant_utc()]);
         journaliser('transfert', "enveloppes $de vers $vers", null, ['cents' => $c]);
@@ -87,7 +87,7 @@ if (preg_match('#^/api/enveloppe/(\d+)$#', $chemin, $mm) && $methode === 'GET') 
     json_sortie(['jours' => $jours, 'depense' => $cumul, 'ideal' => $ideal, 'disponible' => $e['disponible']]);
 }
 
-/* ---------------------------------------------------------------- Remplir (une seule fois par revenu) */
+/* ---------------------------------------------------------------- Fill (once per income) */
 
 if ($chemin === '/remplir' && $methode === 'GET') {
     $auj = aujourdhui();
@@ -111,7 +111,7 @@ if ($chemin === '/remplir' && $methode === 'GET') {
     if (count($revenus) > 1) {
         $h .= '<form method="get" action="/remplir" class="carte"><label>Revenu <select name="revenu">' . implode('', array_map(fn($r) => '<option value="' . (int)$r['id'] . '"' . ((int)$r['id'] === $choisi ? ' selected' : '') . '>' . e(date_courte($r['date_tx']) . ' · ' . $r['marchand'] . ' · ' . montant_format((int)$r['montant_cents'])) . '</option>', $revenus)) . '</select></label><button class="bouton secondaire">Choisir</button></form>';
     }
-    // Le budget est mensuel (R-16) : on montre le budget du mois et les revenus du mois, jamais « paye moins budget ».
+    // The budget is monthly (R-16): show the month's budget and the month's income, never "pay minus budget".
     [$debP, $finP] = periode_bornes($per);
     $recus = (int)q("SELECT COALESCE(SUM(montant_cents), 0) FROM lignes_comptees WHERE nature = 'revenu' AND jour BETWEEN ? AND ?", [$debP, $finP])->fetchColumn();
     $deja = (bool)q('SELECT 1 FROM remplissages WHERE periode = ? AND annule_le IS NULL LIMIT 1', [$per])->fetchColumn();
@@ -137,7 +137,7 @@ if ($chemin === '/remplir' && $methode === 'POST') {
         transaction(function () use ($rid, $per, $montants) {
             q('INSERT INTO remplissages (transaction_id, periode, cree_le) VALUES (?, ?, ?)', [$rid, $per, maintenant_utc()]);
             foreach ($montants as $cat => $c) {
-                enregistrer_budget($cat, $per, $c, "catégorie $cat, $per", false); // rien de changé : aucune écriture, aucun journal (R-16)
+                enregistrer_budget($cat, $per, $c, "catégorie $cat, $per", false); // nothing changed: no write, no log (R-16)
             }
         });
     } catch (PDOException $ex) {

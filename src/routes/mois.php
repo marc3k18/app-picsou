@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-/* Vues du mois : Entrées (20), Flux et bilan du mois (7, 21), À venir : récurrences et calendrier des sorties (19, 10),
- * Tendances (11), Dettes (12), Bilans mensuels (16), État de la synchro. */
+/* Month views: Income (20), Cash flow and monthly summary (7, 21), Upcoming: recurrences and outflow calendar (19, 10),
+ * Trends (11), Debts (12), Monthly summaries (16), Sync status. */
 
 function vue_entrees(): string
 {
@@ -37,7 +37,7 @@ function vue_flux(): string
     $h .= '<section class="carte"><div class="graphique haut" data-graphique="flux" data-source="/api/flux?mois=' . e($p) . '" role="img" aria-label="Flux du mois, détail dans la liste ci-dessous"></div>';
     $h .= '<h2>En liste</h2><ul class="evts">';
     foreach ($sk['entrees'] as $k => $v) $h .= '<li><span>' . e($k) . '</span>' . m((int)$v, true) . '</li>';
-    $nomsCat = array_column(categories(), 'nom', 'id'); // une seule lecture (R-30)
+    $nomsCat = array_column(categories(), 'nom', 'id'); // a single read (R-30)
     $couleurs = array_column(categories(), 'couleur', 'nom');
     foreach ($sk['sorties'] as $k => $v) {
         $cid = array_search($k, $nomsCat, true);
@@ -93,7 +93,7 @@ function vue_a_venir(): string
     }
     if (!$mois) $h .= '<tr><td colspan="4">Aucune récurrence. Ajoute-les dans <a href="/admin/recurrences">Administration</a>.</td></tr>';
     $h .= '</tbody></table></section>';
-    // Calendrier des sorties (fonction 10) : même calcul que l'Accueil, sur l'horizon choisi.
+    // Outflow calendar (function 10): same computation as the home screen, over the chosen horizon.
     $fin = jour_plus($auj, reglage('horizon_calendrier_jours'));
     $evts = array_filter(echeancier($auj, $fin, $auj), fn($o) => !$o['trouvee']);
     $parJour = [];
@@ -131,7 +131,7 @@ if ($chemin === '/api/tendances' && $methode === 'GET') {
     $series = [];
     foreach ($t['depenses'] as $r) $series[$r['cat']][$r['m']] = (int)$r['s'];
     $out = [];
-    $couleurs = array_column(categories(true), 'couleur', 'nom'); // R-26 : la couleur choisie dans Administration
+    $couleurs = array_column(categories(true), 'couleur', 'nom'); // R-26: the colour chosen in Administration
     foreach ($series as $cat => $v) $out[] = ['nom' => (string)$cat, 'valeurs' => array_map(fn($p) => $v[$p] ?? 0, $t['periodes']), 'couleur' => $couleurs[$cat] ?? null];
     json_sortie(['mois' => array_map('nom_periode', $t['periodes']), 'series' => $out]);
 }
@@ -144,7 +144,7 @@ function vue_dettes(): string
     foreach ($dettes as $c) {
         $du = $c['solde'] === null ? null : abs(min(0, (int)$c['solde']));
         $h .= '<section class="carte"><div class="ligne-titre"><h2>' . e($c['nom']) . '</h2><strong class="moyen">' . ($du === null ? 'aucun solde' : e(montant_format($du))) . '</strong></div><ul class="simple petit">';
-        if ($c['dette_taux_pb'] !== null) $h .= '<li>Taux : ' . e(number_format((int)$c['dette_taux_pb'] / 100, 2, ',', ' ')) . ' %</li>'; // technique : points de base en pourcentage
+        if ($c['dette_taux_pb'] !== null) $h .= '<li>Taux : ' . e(number_format((int)$c['dette_taux_pb'] / 100, 2, ',', ' ')) . ' %</li>'; // technical: basis points to percent
         if ($c['dette_min_cents'] !== null) $h .= '<li>Paiement minimum : ' . e(montant_format((int)$c['dette_min_cents'])) . ($c['dette_jour'] ? ' le ' . (int)$c['dette_jour'] . ' du mois' : '') . '</li>';
         if ($du && $c['dette_taux_pb'] !== null) {
             $h .= '<li>Intérêts d\'un mois à ce solde : environ ' . e(montant_format(interets_mois($du, (int)$c['dette_taux_pb']))) . '</li>';
@@ -170,17 +170,17 @@ function vue_placements(): string
     $h .= '<section class="carte heros-placements"><p class="sous">Valeur totale</p><p class="chiffre">' . e(montant_format($total)) . '</p>'
         . '<p class="petit">' . count($p) . ' placements, chacun à la date de son dernier relevé.'
         . ($gains ? ' Gain connu : ' . e(montant_format(array_sum(array_column($gains, 'gain')))) . ' sur ' . e(montant_format(array_sum(array_column($gains, 'cout')))) . ' versés (' . e(implode(', ', array_map(fn($x) => $x['compte']['nom'], $gains))) . ').' : '') . '</p></section>';
-    // Où est l'argent : barres classées, une seule couleur.
+    // Where the money is: ranked bars, a single colour.
     $max = max(array_column($p, 'valeur')) ?: 1;
     $h .= '<section class="carte"><h2 class="t-ic">' . icone('avoir') . 'Où est ton argent</h2><ul class="rangs">';
     foreach ($p as $x) {
-        $pct = $total ? round($x['valeur'] * 100 / $total) : 0; // technique : part en pour cent
+        $pct = $total ? round($x['valeur'] * 100 / $total) : 0; // technical: share in percent
         $h .= '<li><div class="rang-tete"><span>' . e($x['compte']['nom']) . '</span><strong>' . e(montant_format($x['valeur'])) . '</strong></div>'
             . '<div class="rang-barre" role="img" aria-label="' . e($x['compte']['nom'] . ', ' . $pct . ' % du total') . '"><div data-pct="' . round($x['valeur'] * 100 / $max, 1) . '"></div></div>'
             . '<span class="petit">' . $pct . ' % du total</span></li>';
     }
     $h .= '</ul></section>';
-    // Rendement sur 12 mois : seulement les taux connus, chacun avec sa source et sa date.
+    // 12-month return: only known rates, each with its source and date.
     $r12 = [];
     foreach ($p as $id => $x) foreach ($x['taux'] as $t) if ($t['periode'] === '12 derniers mois') $r12[$id] = ['x' => $x, 't' => $t];
     if ($r12) {
@@ -194,13 +194,13 @@ function vue_placements(): string
         }
         $h .= '</ul></section>';
     }
-    // Une fiche par placement.
+    // One card per investment.
     foreach ($p as $id => $x) {
         $c = $x['compte'];
         $h .= '<section class="carte placement"><div class="ligne-titre"><h2>' . e($c['nom']) . '</h2><strong class="moyen">' . e(montant_format($x['valeur'])) . '</strong></div>'
             . '<p class="petit">' . e(trim(($c['regime'] ? $c['regime'] . ', ' : '') . $c['institution'] . ', au ' . date_longue((string)$x['date']) . ' (' . $x['source'] . ')')) . '</p>';
         if ($x['gain'] !== null) $h .= '<div class="duo"><div><span>Versé</span><strong>' . e(montant_format((int)$x['cout'])) . '</strong></div><div class="entre"><span>Gain</span><strong>' . e(montant_format((int)$x['gain'], true)) . '</strong></div></div>';
-        if (count($x['points']) >= 2) { // technique : une courbe demande deux points
+        if (count($x['points']) >= 2) { // technical: a curve needs two points
             $h .= '<div class="graphique petit-graphique" data-graphique="placement" data-source="/api/placement/' . (int)$id . '" role="img" aria-label="Valeur de ' . e($c['nom']) . ' à chaque relevé, détail ci-dessous"></div>';
         }
         if ($x['periodes']) {
@@ -301,7 +301,7 @@ function vue_synchro(): string
 }
 
 
-/* ---------------------------------------------------------------- Mois et Avoir (R-23) : une page, des sous-onglets; les anciennes adresses redirigent */
+/* ---------------------------------------------------------------- Month and Net worth (R-23): one page, sub-tabs; old addresses redirect */
 
 const VUES_MOIS = ['flux' => 'Flux', 'entrees' => 'Entrées', 'a-venir' => 'À venir', 'tendances' => 'Tendances'];
 
@@ -326,7 +326,7 @@ if ($chemin === '/avoir' && $methode === 'GET') {
     page('Avoir', $h, 'avoir', ['graphiques' => true, 'page' => 'graphiques']);
 }
 
-// Anciennes adresses : 303 vers la nouvelle place (le mois demandé suit).
+// Old addresses: 303 to the new location (the requested month follows).
 $anciennes = ['/flux' => '/mois?vue=flux', '/entrees' => '/mois?vue=entrees', '/a-venir' => '/mois?vue=a-venir', '/tendances' => '/mois?vue=tendances',
     '/bilans' => '/mois?vue=flux', '/valeur-nette' => '/avoir', '/dettes' => '/avoir#dettes', '/placements' => '/avoir#placements', '/synchro' => '/admin/donnees'];
 if (isset($anciennes[$chemin]) && $methode === 'GET') {

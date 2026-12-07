@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 /*
- * Picsou : lecture des données pour les écrans. Toutes les sommes passent par la vue lignes_comptees
- * et par les fonctions pures de calculs.php. Aucun second chemin vers les sommes.
+ * Picsou: data reads for the screens. Every sum goes through the lignes_comptees view
+ * and through the pure functions of calculs.php. There is no second path to the sums.
  */
 
 function categories(bool $avecArchives = false): array
@@ -15,7 +15,7 @@ function categories(bool $avecArchives = false): array
 
 const TYPES_COMPTE = ['cheque' => 'Chèque', 'epargne' => 'Épargne', 'placement' => 'Placement', 'carte' => 'Carte de crédit', 'pret' => 'Prêt', 'autre' => 'Autre'];
 
-/** Valeur nette : ce que Marc a moins ce qu'il doit, à partir des soldes suivis. Un compte sans solde est listé à part, jamais compté à zéro. */
+/** Net worth: what the user owns minus what they owe, from tracked balances. An account without a balance is listed separately, never counted as zero. */
 function valeur_nette(): array
 {
     $actifs = []; $passifs = []; $sans = [];
@@ -28,15 +28,15 @@ function valeur_nette(): array
     foreach ($actifs as $c) $parType[$c['type']] = ($parType[$c['type']] ?? 0) + (int)$c['solde'];
     return ['actifs' => $actifs, 'passifs' => $passifs, 'sans_solde' => $sans, 'total_actifs' => $somme($actifs), 'total_passifs' => -$somme($passifs),
         'nette' => $somme($actifs) + $somme($passifs), 'par_type' => $parType,
-        'hors_placements' => $somme($actifs) + $somme($passifs) - ($parType['placement'] ?? 0)]; // sous-total sans REER, RPDB, REEE (R-33)
+        'hors_placements' => $somme($actifs) + $somme($passifs) - ($parType['placement'] ?? 0)]; // subtotal without RRSP, DPSP, RESP (R-33)
 }
 
-/** Tout ce que la page Placements affiche, compte par compte. */
+/** Everything the Investments page shows, account by account. */
 function placements_donnees(): array
 {
     $out = [];
     $tous = [];
-    foreach (q('SELECT * FROM releves_placement ORDER BY date_fin')->fetchAll() as $x) $tous[(int)$x['compte_id']][] = $x; // une seule lecture (R-30)
+    foreach (q('SELECT * FROM releves_placement ORDER BY date_fin')->fetchAll() as $x) $tous[(int)$x['compte_id']][] = $x; // a single read (R-30)
     foreach (soldes_actuels() as $c) {
         if ($c['type'] !== 'placement') continue;
         $rel = $tous[(int)$c['id']] ?? [];
@@ -75,17 +75,17 @@ function comptes(bool $tous = false): array
 function enveloppes_liste(): array
 {
     return q('SELECT c.id, c.nom, c.couleur, c.ordre, e.periode, e.report FROM enveloppes e JOIN categories c ON c.id = e.categorie_id
-              WHERE c.archive = 0 AND c.groupe = \'enveloppe\' ORDER BY c.ordre, c.nom')->fetchAll(); // une catégorie sortie du groupe n'est plus une enveloppe (R-14)
+              WHERE c.archive = 0 AND c.groupe = \'enveloppe\' ORDER BY c.ordre, c.nom')->fetchAll(); // a category moved out of the group is no longer an envelope (R-14)
 }
 
-/** Budget d'une catégorie pour une période : la ligne de la période, sinon la plus récente avant (même table, aucune autre source). */
-/** États de banque qui comptent dans un solde : « comptée », plus « en attente » si le réglage le demande. Fragment SQL fixe (aucune donnée). */
+/** Budget of a category for a period: the row for that period, otherwise the most recent one before it (same table, no other source). */
+/** Bank states that count in a balance: "comptée", plus "en attente" (pending) if the setting asks for it. Fixed SQL fragment (no data). */
 function etats_banque_comptes(): string
 {
     return reglage('solde_inclut_en_attente') ? "('comptee','en_attente')" : "('comptee')";
 }
 
-/** Enveloppe active par son identifiant de catégorie, ou null. */
+/** Active envelope by its category id, or null. */
 function enveloppe_par_id(int $id): ?array
 {
     foreach (enveloppes_liste() as $e) if ((int)$e['id'] === $id) return $e;
@@ -94,13 +94,13 @@ function enveloppe_par_id(int $id): ?array
 
 function budget_de(int $cat, string $periode): int
 {
-    $annuel = strlen($periode) === 4; // technique : AAAA
+    $annuel = strlen($periode) === 4; // technical : AAAA
     $v = q('SELECT montant_cents FROM budget WHERE categorie_id = ? AND periode <= ? AND CHAR_LENGTH(periode) = ? ORDER BY periode DESC LIMIT 1',
         [$cat, $periode, strlen($periode)])->fetchColumn();
     return $v === false ? 0 : (int)$v;
 }
 
-/** Dépensé net par catégorie et période (dépenses moins remboursements), en cents positifs. */
+/** Net spent per category and period (spending minus refunds), in positive cents. */
 function depense_de(int $cat, string $debut, string $fin): int
 {
     return -(int)q("SELECT COALESCE(SUM(montant_cents), 0) FROM lignes_comptees WHERE categorie_id = ? AND jour BETWEEN ? AND ?
@@ -112,16 +112,16 @@ function ajustements_de(int $cat, string $periode): int
     return (int)q('SELECT COALESCE(SUM(montant_cents), 0) FROM mouvements_enveloppe WHERE categorie_id = ? AND periode = ? AND annule_le IS NULL', [$cat, $periode])->fetchColumn();
 }
 
-/** Première période connue d'une enveloppe (budget le plus ancien). */
+/** First known period of an envelope (oldest budget). */
 function premiere_periode(int $cat, bool $annuel): ?string
 {
-    $v = q('SELECT MIN(periode) FROM budget WHERE categorie_id = ? AND CHAR_LENGTH(periode) = ?', [$cat, $annuel ? 4 : 7])->fetchColumn(); // technique
+    $v = q('SELECT MIN(periode) FROM budget WHERE categorie_id = ? AND CHAR_LENGTH(periode) = ?', [$cat, $annuel ? 4 : 7])->fetchColumn(); // technical
     return $v ?: null;
 }
 
 /**
- * Données des enveloppes chargées en 3 requêtes groupées (R-30) : budgets, ajustements, dépensé net par catégorie et par mois.
- * Mêmes règles que budget_de(), ajustements_de() et depense_de(), appliquées en mémoire.
+ * Envelope data loaded in 3 grouped queries (R-30): budgets, adjustments, net spent per category and per month.
+ * Same rules as budget_de(), ajustements_de() and depense_de(), applied in memory.
  */
 function enveloppes_precharger(array $ids): array
 {
@@ -133,21 +133,21 @@ function enveloppes_precharger(array $ids): array
     foreach (q("SELECT categorie_id, DATE_FORMAT(jour, '%Y-%m') m, SUM(montant_cents) s FROM lignes_comptees WHERE categorie_id IN ($in) AND nature IN ('depense','remboursement') GROUP BY categorie_id, m")->fetchAll() as $r) {
         $c = (int)$r['categorie_id']; $d = -(int)$r['s'];
         $pre['depenses'][$c][$r['m']] = ($pre['depenses'][$c][$r['m']] ?? 0) + $d;
-        $an = substr($r['m'], 0, 4); // technique : AAAA
+        $an = substr($r['m'], 0, 4); // technical : AAAA
         $pre['depenses'][$c][$an] = ($pre['depenses'][$c][$an] ?? 0) + $d;
     }
     return $pre;
 }
 
-/** budget_de() en mémoire : la ligne de la période, sinon la plus récente avant, de même longueur (mois ou année). */
+/** budget_de() in memory: the row for the period, otherwise the most recent one before it, of the same length (month or year). */
 function budget_en_memoire(array $budgets, string $periode): int
 {
     $v = 0;
-    foreach ($budgets as $p => $m) if (strlen((string)$p) === strlen($periode) && (string)$p <= $periode) $v = $m; // triés par période
+    foreach ($budgets as $p => $m) if (strlen((string)$p) === strlen($periode) && (string)$p <= $periode) $v = $m; // sorted by period
     return $v;
 }
 
-/** État complet d'une enveloppe pour la période qui contient $jour (report recalculé depuis la première période). $pre : enveloppes_precharger(). */
+/** Full state of an envelope for the period containing $jour (carry-over recomputed from the first period). $pre: enveloppes_precharger(). */
 function etat_enveloppe_complet(array $env, string $jour, ?array $pre = null): array
 {
     $id = (int)$env['id'];
@@ -182,11 +182,11 @@ function etats_enveloppes(string $jour): array
     return array_map(fn($e) => etat_enveloppe_complet($e, $jour, $pre), $envs);
 }
 
-/* ---------------------------------------------------------------- Comptes et soldes */
+/* ---------------------------------------------------------------- Accounts and balances */
 
 /**
- * Solde de banque calculé : ancre + transactions de banque comptées après l'ancre (jusqu'à $jusqua inclus si donné).
- * Retourne null si le compte n'a pas encore de point de départ. Ce calcul ne dépend d'aucun solde fourni par Hunch.
+ * Computed bank balance: anchor + counted bank transactions after the anchor (up to $jusqua inclusive if given).
+ * Returns null if the account has no starting point yet. This computation does not depend on any balance supplied by Hunch.
  */
 function solde_calcule(array $c, ?string $jusqua = null): ?array
 {
@@ -200,7 +200,7 @@ function solde_calcule(array $c, ?string $jusqua = null): ?array
     return ['solde' => (int)$c['ancre_solde_cents'] + (int)$r['s'], 'derniere_tx' => $r['m']];
 }
 
-/** solde_calcule() pour tous les comptes en une requête (mêmes règles). Clé : id du compte. */
+/** solde_calcule() for every account in one query (same rules). Key: account id. */
 function soldes_calcules(array $comptes): array
 {
     $etats = etats_banque_comptes();
@@ -216,14 +216,14 @@ function soldes_calcules(array $comptes): array
 }
 
 /**
- * Solde de chaque compte suivi. Le solde affiché est le solde calculé (ancre + transactions importées).
- * Il est « concilié » seulement si un solde vu à la banque (import ou saisie dans Administration) a confirmé le calcul
- * et qu'aucune transaction de banque n'est arrivée après la date de ce solde. Sinon : non concilié, avec la raison.
+ * Balance of each tracked account. The displayed balance is the computed one (anchor + imported transactions).
+ * It is "reconciled" only if a balance seen at the bank (imported or entered in Administration) confirmed the computation
+ * and no bank transaction arrived after that balance's date. Otherwise: not reconciled, with the reason.
  */
 function soldes_actuels(): array
 {
     $out = [];
-    // Quatre requêtes en tout, quel que soit le nombre de comptes (R-30) : comptes, dernier solde vu, soldes calculés, saisies.
+    // Four queries in total, whatever the number of accounts (R-30): accounts, last seen balance, computed balances, manual entries.
     $comptes = comptes();
     $derniers = [];
     foreach (q('SELECT * FROM (SELECT s.*, ROW_NUMBER() OVER (PARTITION BY compte_id ORDER BY date_solde DESC, rapporte_le DESC, id DESC) rang FROM soldes s WHERE annule = 0) x WHERE rang = 1')->fetchAll() as $r) {
@@ -242,7 +242,7 @@ function soldes_actuels(): array
         elseif (!$s) $raison = 'jamais vérifié avec la banque';
         elseif (!$s['concilie']) $raison = 'écart de ' . montant_format((int)$s['ecart_cents']) . ' avec la banque le ' . $s['date_solde'];
         elseif ($derniere !== null && $derniere > $s['date_solde']) $raison = 'calculé, vérifié avec la banque le ' . $s['date_solde'] . ' seulement';
-        // Saisies non jumelées après la dernière ligne de banque : elles ne sont pas encore dans la banque.
+        // Unmatched manual entries after the last bank line: they are not in the bank yet.
         $depuis = max($derniere ?? '1970-01-01', $s['date_solde'] ?? '1970-01-01');
         $saisies = 0;
         foreach ($manuelles as $m) if ((int)$m['compte_id'] === $id && (string)$m['jour'] >= $depuis) $saisies += (int)$m['montant_cents'];
@@ -254,7 +254,7 @@ function soldes_actuels(): array
     return $out;
 }
 
-/* ---------------------------------------------------------------- Récurrences et prochaine entrée */
+/* ---------------------------------------------------------------- Recurrences and next income */
 
 function recurrences(bool $actives = true): array
 {
@@ -262,8 +262,8 @@ function recurrences(bool $actives = true): array
 }
 
 /**
- * Transaction qui correspond à une occurrence attendue (motif dans le marchand, même sens, dans la fenêtre, la plus proche d'abord).
- * $lignes : lignes comptées déjà lues (echeancier), sinon une requête.
+ * Transaction matching an expected occurrence (pattern in the merchant, same direction, within the window, closest first).
+ * $lignes: counted lines already read (schedule), otherwise a query.
  */
 function occurrence_trouvee(array $r, string $attendu, int $fenetre, ?array $lignes = null): ?array
 {
@@ -281,13 +281,13 @@ function occurrence_trouvee(array $r, string $attendu, int $fenetre, ?array $lig
     return null;
 }
 
-/** Occurrences des récurrences entre deux dates, avec leur statut. */
+/** Occurrences of recurrences between two dates, with their status. */
 function echeancier(string $debut, string $fin, string $aujourdhui): array
 {
     $fen = reglage('recurrence_fenetre_jours');
     $out = [];
     $recs = recurrences();
-    // Une seule lecture des lignes comptées pour toutes les occurrences (R-30).
+    // A single read of the counted lines for all occurrences (R-30).
     $large = max([$fen, ...array_map(fn($r) => (int)($r['fenetre_jours'] ?? 0), $recs)]);
     $lignes = q('SELECT transaction_id, compte_id, jour, montant_cents, marchand FROM lignes_comptees WHERE jour BETWEEN ? AND ?', [jour_plus($debut, -$large), jour_plus($fin, $large)])->fetchAll();
     foreach ($recs as $r) {
@@ -304,7 +304,7 @@ function echeancier(string $debut, string $fin, string $aujourdhui): array
     return $out;
 }
 
-/** Prochaine entrée d'argent attendue, pas encore reçue (aujourd'hui compris), ou null. $ech : un échéancier qui couvre déjà la recherche (accueil). */
+/** Next expected income, not yet received (today included), or null. $ech: a schedule that already covers the search (home screen). */
 function prochaine_entree(string $aujourdhui, ?array $ech = null): ?array
 {
     $fen = reglage('recurrence_fenetre_jours');
@@ -312,7 +312,7 @@ function prochaine_entree(string $aujourdhui, ?array $ech = null): ?array
     foreach ($ech ?? echeancier(jour_plus($aujourdhui, -$fen), $fin, $aujourdhui) as $o) {
         if ($o['jour'] > $fin) continue;
         if ($o['recurrence']['sens'] !== 'entree' || $o['trouvee'] !== null) continue;
-        if ($o['prevu'] < reglage('entree_horizon_min_cents')) continue; // une petite entrée ne ferme pas la période (R-05)
+        if ($o['prevu'] < reglage('entree_horizon_min_cents')) continue; // a small income does not close the period (R-05)
         if ($o['statut'] === 'en_retard') continue;
         if ($o['jour'] < $aujourdhui) continue;
         return $o;
@@ -320,9 +320,9 @@ function prochaine_entree(string $aujourdhui, ?array $ech = null): ?array
     return null;
 }
 
-/* ---------------------------------------------------------------- Accueil au jour le jour */
+/* ---------------------------------------------------------------- Day-to-day home screen */
 
-/** Le chiffre principal et ce qui l'entoure. Retourne aussi pourquoi il serait « non concilié ». */
+/** The main figure and what surrounds it. Also returns why it would be "not reconciled". */
 function accueil(string $aujourdhui): array
 {
     $soldes = soldes_actuels();
@@ -338,32 +338,32 @@ function accueil(string $aujourdhui): array
     }
     if (!$inclus) $doutes[] = 'aucun compte inclus dans le disponible (Administration, Comptes)';
     $fen = reglage('recurrence_fenetre_jours');
-    // Un seul échéancier, du plus vieux retard gardé jusqu'au bout de la recherche d'entrée (R-30).
+    // A single schedule, from the oldest overdue item kept to the end of the income search (R-30).
     $ech = echeancier(jour_plus($aujourdhui, -($fen + reglage('retard_garde_jours'))), jour_plus($aujourdhui, reglage('entree_recherche_jours')), $aujourdhui);
     $entree = prochaine_entree($aujourdhui, $ech);
     $fin = $entree['jour'] ?? jour_plus($aujourdhui, reglage('entree_recherche_jours'));
     if (!$entree) $doutes[] = 'aucune entrée d\'argent attendue (Administration, Récurrences)';
     $idsInclus = array_map('intval', array_keys($inclus));
     $evts = [];
-    // Une sortie en retard (pas encore vue à la banque) reste due : on remonte assez loin pour la garder (R-06).
+    // An overdue outflow (not yet seen at the bank) is still due: we look back far enough to keep it (R-06).
     foreach ($ech as $o) {
         if ($o['jour'] > jour_plus($fin, -1)) continue;
         if ($o['trouvee'] !== null || $o['statut'] === 'passee') continue;
         $cpt = $o['recurrence']['compte_id'];
-        if ($cpt !== null && !in_array((int)$cpt, $idsInclus, true)) continue; // payé par carte ou ailleurs
+        if ($cpt !== null && !in_array((int)$cpt, $idsInclus, true)) continue; // paid by card or elsewhere
         $signe = $o['recurrence']['sens'] === 'sortie' ? -1 : 1;
         $evts[] = ['jour' => $o['jour'], 'cents' => $signe * $o['prevu'], 'libelle' => $o['recurrence']['nom'], 'statut' => $o['statut']];
     }
     $proj = projeter($soldeInclus, $evts, $aujourdhui, $fin);
     $envs = etats_enveloppes($aujourdhui);
     $reserve = reglage('disponible_inclut_enveloppes') ? reserve_enveloppes(array_filter($envs, fn($e) => $e['periode'] === 'mois'), jours_entre($aujourdhui, $fin)) : 0;
-    // À classer : le mois courant seulement sur l'Accueil; les plus anciennes sont comptées à part (R-10).
+    // To classify: current month only on the home screen; older ones are counted separately (R-10).
     $debutMois = periode_bornes(periode_mois($aujourdhui))[0];
     $nonClasse = q("SELECT COALESCE(SUM(COALESCE(date_achat, date_tx) >= ?), 0) n, COALESCE(SUM(IF(COALESCE(date_achat, date_tx) >= ?, montant_cents, 0)), 0) s,
                     COALESCE(SUM(COALESCE(date_achat, date_tx) < ?), 0) vieux FROM transactions WHERE etat_vie = 'active' AND etat_classement = 'a_classer'
                     AND etat_banque <> 'disparue' AND nature IN ('depense','remboursement')", [$debutMois, $debutMois, $debutMois])->fetch();
     $dernierImport = q("SELECT MAX(recu_le) FROM imports WHERE statut = 'ok'")->fetchColumn() ?: null;
-    $joursImport = $dernierImport ? max(0, jours_entre(substr(heure_locale((string)$dernierImport), 0, 10), $aujourdhui)) : null; // technique : AAAA-MM-JJ
+    $joursImport = $dernierImport ? max(0, jours_entre(substr(heure_locale((string)$dernierImport), 0, 10), $aujourdhui)) : null; // technical : AAAA-MM-JJ
     return [
         'disponible' => disponible_aujourdhui($soldeInclus, $proj['sorties'], $reserve),
         'solde_inclus' => $soldeInclus, 'sorties' => $proj['sorties'], 'entrees' => $proj['entrees'], 'reserve' => $reserve,
@@ -375,7 +375,7 @@ function accueil(string $aujourdhui): array
     ];
 }
 
-/** Dépenses et remboursements à classer, regroupés par marchand (R-10). Clé : marchand normalisé. */
+/** Spending and refunds to classify, grouped by merchant (R-10). Key: normalized merchant. */
 function a_classer_par_marchand(): array
 {
     $rows = q("SELECT t.*, k.nom compte FROM transactions t LEFT JOIN comptes k ON k.id = t.compte_id WHERE t.etat_vie = 'active' AND t.etat_classement = 'a_classer'
@@ -390,11 +390,11 @@ function a_classer_par_marchand(): array
     return $g;
 }
 
-/* ---------------------------------------------------------------- Saisies sans ligne de banque (R-08) */
+/* ---------------------------------------------------------------- Manual entries without a bank line (R-08) */
 
 /**
- * Saisies par carte restées seules : plus vieilles que la fenêtre de jumelage, alors qu'un import réussi a été reçu après
- * pour leur compte (ou pour n'importe quel compte si la saisie n'en a pas). Elles risquent d'être comptées deux fois.
+ * Card entries left on their own: older than the matching window, although a successful import was received afterwards
+ * for their account (or for any account if the entry has none). They risk being counted twice.
  */
 function saisies_orphelines(string $aujourdhui): array
 {
@@ -405,7 +405,7 @@ function saisies_orphelines(string $aujourdhui): array
               ORDER BY COALESCE(t.date_achat, t.date_tx) DESC, t.id DESC", [jour_plus($aujourdhui, -reglage('jumelage_fenetre_jours'))])->fetchAll();
 }
 
-/** Lignes de banque auxquelles une saisie orpheline peut être jumelée : même compte (ou tous), même signe, à orpheline_fenetre_jours près. */
+/** Bank lines an orphan entry can be matched to: same account (or all), same sign, within orpheline_fenetre_jours. */
 function candidats_orpheline(array $s): array
 {
     $j = (string)($s['date_achat'] ?? $s['date_tx']); $f = reglage('orpheline_fenetre_jours');
@@ -416,13 +416,13 @@ function candidats_orpheline(array $s): array
     return q($sql . ' ORDER BY ABS(t.montant_cents - ?), ABS(DATEDIFF(t.date_tx, ?))', [...$a, (int)$s['montant_cents'], $j])->fetchAll();
 }
 
-/* ---------------------------------------------------------------- Mois : entrées, flux, bilan */
+/* ---------------------------------------------------------------- Month: income, cash flow, summary */
 
 const LIBELLE_PRETS = 'Remboursement de prêts';
 
 /**
- * Versements vers un prêt suivi (R-03) : jambes sortantes de virement ou de paiement dont l'autre jambe (R-04) est sur un compte de type prêt.
- * Les paiements de carte de crédit n'y sont pas : les achats sont déjà comptés sur la carte. Retourne des cents positifs.
+ * Payments to a tracked loan (R-03): outgoing transfer or payment legs whose other leg (R-04) is on a loan account.
+ * Credit card payments are not included: purchases are already counted on the card. Returns positive cents.
  */
 function prets_rembourses(string $debut, string $fin): int
 {
@@ -431,7 +431,7 @@ function prets_rembourses(string $debut, string $fin): int
                     WHERE l.jour BETWEEN ? AND ? AND l.montant_cents < 0 AND l.nature IN ('virement','paiement_carte') AND k.type = 'pret'", [$debut, $fin])->fetchColumn();
 }
 
-/** Même chose par mois (pour les tendances). */
+/** Same thing per month (for trends). */
 function prets_rembourses_par_mois(string $debut): array
 {
     return q("SELECT DATE_FORMAT(l.jour, '%Y-%m') m, ? cat, -SUM(l.montant_cents) s FROM lignes_comptees l JOIN transactions t ON t.id = l.transaction_id
@@ -452,12 +452,12 @@ function totaux_mois(string $periode): array
     }
     $prets = prets_rembourses($a, $b);
     if ($prets > 0) $sorties[LIBELLE_PRETS] = ($sorties[LIBELLE_PRETS] ?? 0) + $prets;
-    // Un remboursement plus gros que les dépenses d'une catégorie ne crée pas de flux négatif : il devient une entrée.
+    // A refund larger than a category's spending does not create a negative flow: it becomes an inflow.
     foreach ($sorties as $k => $v) if ($v < 0) { $entrees['Remboursements'] = ($entrees['Remboursements'] ?? 0) - $v; unset($sorties[$k]); }
     return ['entrees' => $entrees, 'sorties' => $sorties, 'total_entrees' => array_sum($entrees), 'total_sorties' => array_sum($sorties)];
 }
 
-/** Retraits au guichet (reconnus par retrait_motifs, mot entier) et comptant saisi, pour un mois. Un repère seulement : aucun calcul n'en dépend (R-32). */
+/** ATM withdrawals (matched by retrait_motifs, whole word) and cash entered, for a month. A reference only: no calculation depends on it (R-32). */
 function comptant_mois(string $periode): array
 {
     [$a, $b] = periode_bornes($periode);
@@ -484,7 +484,7 @@ function transactions_liste(array $filtre, int $limite): array
     if (!empty($filtre['vie'])) { $w[] = 't.etat_vie = ?'; $a[] = $filtre['vie']; }
     if (!empty($filtre['recherche'])) { $w[] = '(t.marchand LIKE ? OR t.marchand_brut LIKE ? OR t.note LIKE ?)'; $x = '%' . $filtre['recherche'] . '%'; array_push($a, $x, $x, $x); }
     if (!empty($filtre['source'])) { $w[] = 't.source = ?'; $a[] = $filtre['source']; }
-    // Curseur (R-22) : seulement les lignes après la dernière de la page précédente, dans le même ordre. Pas d'OFFSET.
+    // Cursor (R-22): only the lines after the last one of the previous page, in the same order. No OFFSET.
     if (!empty($filtre['avant'])) { $w[] = '(COALESCE(t.date_achat, t.date_tx), t.id) < (?, ?)'; $a[] = (string)$filtre['avant'][0]; $a[] = (int)$filtre['avant'][1]; }
     $sql = 'SELECT t.*, c.nom cat, k.nom compte FROM transactions t LEFT JOIN categories c ON c.id = t.categorie_id LEFT JOIN comptes k ON k.id = t.compte_id
             WHERE ' . implode(' AND ', $w) . ' ORDER BY COALESCE(t.date_achat, t.date_tx) DESC, t.id DESC LIMIT ' . max(1, $limite);
@@ -492,8 +492,8 @@ function transactions_liste(array $filtre, int $limite): array
 }
 
 /**
- * Abonnements (R-45) : lignes comptées de la catégorie « Abonnements » des 12 derniers mois, regroupées par marchand,
- * avec le total et la fréquence devinée. Le total général égale la somme de la catégorie.
+ * Subscriptions (R-45): counted lines of the "Abonnements" category over the last 12 months, grouped by merchant,
+ * with the total and the guessed frequency. The grand total equals the category's sum.
  */
 function abonnements(string $aujourdhui): array
 {
@@ -512,7 +512,7 @@ function abonnements(string $aujourdhui): array
     return ['lignes' => $par, 'total' => array_sum(array_column($par, 'total'))];
 }
 
-/** Une page de transactions : les lignes et le curseur de la suivante (null s'il n'y en a plus). On lit une ligne de plus pour le savoir. */
+/** One page of transactions: the lines and the cursor of the next page (null if there are none left). One extra line is read to know. */
 function transactions_page(array $filtre, int $limite): array
 {
     $l = transactions_liste($filtre, $limite + 1);
@@ -525,7 +525,7 @@ function transactions_page(array $filtre, int $limite): array
     return ['lignes' => $l, 'suite' => $suite];
 }
 
-/** Tendances : dépensé net par catégorie et par mois sur N mois (comptes actifs, lignes qui comptent). */
+/** Trends: net spent per category and per month over N months (active accounts, lines that count). */
 function tendances(string $aujourdhui, int $mois): array
 {
     $fin = periode_mois($aujourdhui);
@@ -534,7 +534,7 @@ function tendances(string $aujourdhui, int $mois): array
     [$debut] = periode_bornes($p);
     $rows = q("SELECT DATE_FORMAT(l.jour, '%Y-%m') m, COALESCE(c.nom, 'À classer') cat, -SUM(l.montant_cents) s FROM lignes_comptees l
                LEFT JOIN categories c ON c.id = l.categorie_id WHERE l.jour >= ? AND l.nature IN ('depense','remboursement') GROUP BY m, cat ORDER BY m", [$debut])->fetchAll();
-    $rows = array_merge($rows, prets_rembourses_par_mois($debut)); // R-03 : cohérent avec le Flux
+    $rows = array_merge($rows, prets_rembourses_par_mois($debut)); // R-03: consistent with the cash flow
     usort($rows, fn($x, $y) => $x['m'] <=> $y['m']);
     $rev = q("SELECT DATE_FORMAT(jour, '%Y-%m') m, SUM(montant_cents) s FROM lignes_comptees WHERE jour >= ? AND nature = 'revenu' GROUP BY m", [$debut])->fetchAll();
     $periodes = [];
@@ -542,7 +542,7 @@ function tendances(string $aujourdhui, int $mois): array
     return ['periodes' => $periodes, 'depenses' => $rows, 'revenus' => $rev];
 }
 
-/** Photo du bilan d'un mois (fonction 16). */
+/** Snapshot of a month's summary (function 16). */
 function bilan_donnees(string $periode): array
 {
     $t = totaux_mois($periode);
@@ -553,7 +553,7 @@ function bilan_donnees(string $periode): array
         'par_categorie' => $t['sorties'], 'par_source' => $t['entrees'], 'enveloppes' => array_values($env)];
 }
 
-/** Effet concret d'un changement, montré avant de l'appliquer. */
+/** Concrete effect of a change, shown before applying it. */
 function effet_reglage(string $cle, string $nouvelle): string
 {
     $auj = aujourdhui();

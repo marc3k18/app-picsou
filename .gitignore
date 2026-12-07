@@ -1,5 +1,21 @@
+# Runtime data written by the app (imports, caches)
 storage/
+
+# Local environment and secrets (the real file lives in /etc/picsou/picsou.env)
+*.env
+!tests/essai.env
+!deploy/picsou.env.example
+
+# Database dumps and stray copies
+*.sql.gz
 *.bak*
 *.avant*
+*.orig
+*~
+
+# Tooling
 venv/
 __pycache__/
+.idea/
+.vscode/
+.DS_Store

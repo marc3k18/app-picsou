@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Tests des écrans en action, sur la base d'essai (après tests/integration.php). Une requête simulée par processus.
+// Screen tests in action, on the test database (after tests/integration.php). One simulated request per process.
 $dir = sys_get_temp_dir() . '/picsou-sessions-essai';
 @mkdir($dir, 0700);
 $sid = bin2hex(random_bytes(16)); $cs = bin2hex(random_bytes(32)); $t = time();
@@ -22,8 +22,8 @@ $r = $req('POST', '/api/saisie', ['cle_client' => $cle, 'montant' => '12,50', 'c
 ok('saisie enregistrée', $r['code'] === 200 && $nb('SELECT COUNT(*) FROM transactions') === $avant + 1 && $nb('SELECT montant_cents FROM transactions WHERE cle_client = ?', [$cle]) === -1250);
 $r = $req('POST', '/api/saisie', ['cle_client' => $cle, 'montant' => '12,50', 'categorie' => '1', 'mode' => 'carte'], 'json');
 ok('double toucher : une seule dépense', $r['code'] === 200 && str_contains($r['corps'], '"deja":true') && $nb('SELECT COUNT(*) FROM transactions') === $avant + 1);
-// R-46 : export et annulation d'un import demandent une connexion récente
-$sid5 = bin2hex(random_bytes(16)); $t5 = time(); $vieux = $t5 - 6 * 60; // technique : 6 minutes
+// R-46: export and import undo require a recent sign-in
+$sid5 = bin2hex(random_bytes(16)); $t5 = time(); $vieux = $t5 - 6 * 60; // technical : 6 minutes
 file_put_contents("$dir/sess_$sid5", "uid|i:1;sv|i:1;depuis|i:$t5;auth_le|i:$vieux;vu|i:$t5;csrf|s:64:\"$cs\";");
 $r46 = function (string $chemin, array $corps) use ($sid5, $cs): string {
     $corps['_csrf'] = $cs;
@@ -39,7 +39,7 @@ ok('R-46 : annuler un import après 6 minutes : redirigé, rien d\'annulé', str
 file_put_contents("$dir/sess_$sid5", "uid|i:1;sv|i:1;depuis|i:$t5;auth_le|i:$t5;vu|i:$t5;csrf|s:64:\"$cs\";");
 ok('R-46 : témoin : avec une connexion récente, la même session exporte', str_contains($r46('/export', []), 'Date banque'));
 
-// R-41 : deux envois parallèles avec la même clé : deux réponses « ok », une seule transaction
+// R-41: two parallel submissions with the same key: two "ok" answers, a single transaction
 $cleP = 'eeeeeeee-0b0a-4098-8765-43210fedcba9';
 $corpsP = json_encode(['cle_client' => $cleP, 'montant' => '7,25', 'categorie' => '1', 'mode' => 'comptant', '_csrf' => $cs]);
 $procs = [];
@@ -57,12 +57,12 @@ ok('transfert : deux jambes, somme nulle', $nb("SELECT COUNT(*) FROM mouvements_
 $paye = $nb("SELECT id FROM transactions WHERE hunch_id = 'a1'");
 $r = $req('POST', '/remplir', ['revenu' => (string)$paye, 'budget' => [1 => '300', 2 => '100', 3 => '250']]);
 ok('Remplir une deuxième fois le même revenu : refusé', $nb('SELECT COUNT(*) FROM remplissages WHERE transaction_id = ?', [$paye]) === 1);
-// R-16 : un 2e revenu dans le même mois : « Ajuster », et rien ne change si les champs restent tels quels
+// R-16: a 2nd income in the same month: "Ajuster", and nothing changes if the fields are left as they are
 q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES (1, 'banque', '2026-12-10', 50000, 'DEUXIEME PAYE', 'revenu', 4, 'csv', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
 $paye2 = (int)db()->lastInsertId();
 $r = $req('GET', "/remplir?revenu=$paye2");
 ok('R-16 : 2e passage du mois : « Ajuster le budget », revenus du mois, plus de « Non assigné »', $r['code'] === 200 && stripos($r['corps'], 'Ajuster le budget de décembre') !== false && str_contains($r['corps'], 'Revenus reçus ce mois-ci') && !str_contains($r['corps'], 'Non assigné'));
-q("INSERT INTO budget (categorie_id, periode, montant_cents) VALUES (1, '2026-12', 30000), (2, '2026-12', 10000), (3, '2026-12', 25000) ON DUPLICATE KEY UPDATE montant_cents = VALUES(montant_cents)"); // 1er passage du mois déjà fait
+q("INSERT INTO budget (categorie_id, periode, montant_cents) VALUES (1, '2026-12', 30000), (2, '2026-12', 10000), (3, '2026-12', 25000) ON DUPLICATE KEY UPDATE montant_cents = VALUES(montant_cents)"); // 1st pass of the month already done
 $jb = $nb("SELECT COUNT(*) FROM journal_modifs WHERE quoi = 'budget'");
 $r = $req('POST', '/remplir', ['revenu' => (string)$paye2, 'budget' => [1 => '300', 2 => '100', 3 => '250']]);
 ok('R-16 : champs inchangés : aucune ligne de budget au journal', $nb("SELECT COUNT(*) FROM journal_modifs WHERE quoi = 'budget'") === $jb && $nb('SELECT COUNT(*) FROM remplissages WHERE transaction_id = ?', [$paye2]) === 1);
@@ -79,7 +79,7 @@ $r = $req('GET', '/deconnexion');
 ok('aucune modification par GET (déconnexion)', $r['code'] === 404);
 $r = $req('POST', '/transactions', ['q' => 'WALMART']);
 ok('recherche par POST', $r['code'] === 200 && str_contains($r['corps'], 'WALMART'));
-// R-07 : Débit fait baisser le disponible (compte chèques du réglage), Crédit et Comptant non
+// R-07: Debit lowers the available amount (chequing account from the setting), Credit and Cash do not
 putenv('PICSOU_AUJOURDHUI=' . aujourdhui());
 $inclus = fn() => accueil(aujourdhui())['solde_inclus'];
 $s0 = $inclus();
@@ -98,7 +98,7 @@ ok('R-07 : compte inexistant refusé dans le réglage', $nb("SELECT valeur FROM 
 q("DELETE FROM transactions WHERE cle_client LIKE 'c0c0c0c0-%'");
 putenv('PICSOU_AUJOURDHUI');
 
-// R-10 : À classer par marchand; l'Accueil ne compte que le mois courant
+// R-10: To classify grouped by merchant; the home screen only counts the current month
 q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, nature, source, etat_classement, cree_le, modifie_le) VALUES
    (2, 'banque', '2026-12-09', -3000, 'Station Essai', 'depense', 'csv', 'a_classer', UTC_TIMESTAMP(), UTC_TIMESTAMP()),
    (2, 'banque', '2026-12-10', -4000, 'STATION ESSAI', 'depense', 'csv', 'a_classer', UTC_TIMESTAMP(), UTC_TIMESTAMP()),
@@ -113,7 +113,7 @@ $r = $req('POST', '/a-classer/marchand', ['motif' => 'STATION ESSAI', 'categorie
 ok('R-10 : classer le marchand : toutes ses lignes en une action, une seule règle', $nb("SELECT COUNT(*) FROM transactions WHERE marchand IN ('Station Essai','STATION ESSAI') AND etat_classement = 'classee' AND categorie_id = 2") === 3
     && $nb('SELECT COUNT(*) FROM regles') === $regles0 + 1);
 
-// R-23 : navigation regroupée; anciennes adresses en 303; « À faire » sur l'Accueil
+// R-23: grouped navigation; old addresses answer 303; "À faire" on the home screen
 $r = $req('GET', '/flux?mois=2026-06');
 ok('R-23 : /flux répond 303 (vers /mois?vue=flux&mois=2026-06)', $r['code'] === 303);
 foreach (['/mois', '/mois?vue=entrees', '/mois?vue=a-venir', '/mois?vue=tendances', '/avoir', '/admin/donnees'] as $u) {
@@ -129,7 +129,7 @@ ok('0.12.0 : icônes devant les titres', str_contains($r['corps'], '<h2 class="t
 $r = $req('GET', '/plus');
 ok('0.12.0 : /plus ramène à l\'accueil', $r['code'] === 303);
 
-// R-26 : la couleur d'une catégorie suit dans Tendances, les enveloppes et le Flux
+// R-26: a category's colour carries over to Trends, envelopes and Cash flow
 q("UPDATE categories SET couleur = '#123456' WHERE id = 1");
 $r = $req('GET', '/api/tendances');
 $tj = json_decode(substr($r['corps'], 0, (int)strpos($r['corps'], "\n@@CODE")), true);
@@ -137,13 +137,13 @@ $serieEp = array_values(array_filter($tj['series'] ?? [], fn($x) => $x['nom'] ==
 ok('R-26 : /api/tendances donne la couleur choisie', ($serieEp[0]['couleur'] ?? '') === '#123456');
 ok('R-26 : pastille sur la carte d\'enveloppe', str_contains($req('GET', '/enveloppes')['corps'], 'data-couleur="#123456"'));
 
-// R-27 : moins de 20 réglages sur la page normale, tous modifiables par le lien avancé
+// R-27: fewer than 20 settings on the normal page, all editable through the advanced link
 $r = $req('GET', '/admin/reglages'); $r2 = $req('GET', '/admin/reglages?avance=1');
 $nNormal = substr_count($r['corps'], '<div class="reglage">'); $nAvance = substr_count($r2['corps'], '<div class="reglage">');
 ok('R-27 : page normale sous 20 réglages, lien « Réglages avancés »', $nNormal < 20 && $nNormal > 0 && str_contains($r['corps'], '/admin/reglages?avance=1'));
 ok('R-27 : normal + avancé = tous les réglages', $nNormal + $nAvance === $nb('SELECT COUNT(*) FROM reglages'));
 
-// R-28 : liste des comptes; page d'un compte : solde en haut, propriétés repliées; champs selon le type
+// R-28: list of accounts; account page: balance on top, folded properties; fields depending on the type
 $r = $req('GET', '/admin/comptes');
 ok('R-28 : la page Comptes est une liste de liens', $r['code'] === 200 && str_contains($r['corps'], 'href="/admin/compte/1"') && !str_contains($r['corps'], 'name="solde"'));
 $r = $req('GET', '/admin/compte/1');
@@ -152,7 +152,7 @@ ok('R-28 : compte chèques : solde vu en haut, pas de champs Dette ni Régime', 
 ok('R-28 : carte de crédit : champs Dette présents', str_contains($req('GET', '/admin/compte/2')['corps'], 'name="taux"'));
 ok('R-28 : l\'Accueil mène au champ de solde du bon compte', !preg_match('#Solde à vérifier#', $req('GET', '/')['corps']) || preg_match('#href="/admin/compte/\d+\#solde"#', $req('GET', '/')['corps']) === 1);
 
-// R-29 : règle par catégorie Hunch créée à l'écran; résumé « Hunch : ... »
+// R-29: rule by Hunch category created on screen; summary "Hunch : ..."
 q("UPDATE transactions SET categorie_hunch = 'Shopping' WHERE hunch_id = 'v3'");
 $req('POST', '/admin/regle', ['id' => '0', 'nom' => 'Hunch Shopping', 'motif' => '', 'categorie_hunch' => 'Shopping', 'action' => 'categorie', 'categorie' => '5', 'priorite' => '950', 'actif' => '1']);
 ok('R-29 : règle par catégorie Hunch enregistrée', $nb("SELECT COUNT(*) FROM regles WHERE categorie_hunch = 'Shopping' AND marchand_contient = '' AND categorie_id = 5") === 1);
@@ -162,7 +162,7 @@ $nR29 = $nb('SELECT COUNT(*) FROM regles');
 $req('POST', '/admin/regle', ['id' => '0', 'nom' => 'Vide', 'motif' => '', 'categorie_hunch' => '', 'action' => 'categorie', 'categorie' => '5', 'priorite' => '950', 'actif' => '1']);
 ok('R-29 : une règle sans texte ni catégorie Hunch est refusée', $nb('SELECT COUNT(*) FROM regles') === $nR29);
 
-// R-21 : annuler un import et ignorer une transaction : aperçu d'abord, rien ne change sans « appliquer »
+// R-21: undoing an import and ignoring a transaction: preview first, nothing changes without "appliquer"
 $impR = $nb("SELECT MAX(id) FROM imports WHERE statut = 'ok'");
 $r = $req('POST', '/admin/import/annuler', ['id' => (string)$impR]);
 ok('R-21 : annuler un import : page de confirmation, aucun import changé', $r['code'] === 200 && str_contains($r['corps'], 'Confirmer') && str_contains($r['corps'], 'Garder') && $nb('SELECT statut = \'ok\' FROM imports WHERE id = ?', [$impR]) === 1);
@@ -173,7 +173,7 @@ $req('POST', "/transaction/$txR", ['action' => 'ignorer', 'etape' => 'appliquer'
 ok('R-21 : ignorer confirmé', q('SELECT etat_vie FROM transactions WHERE id = ?', [$txR])->fetchColumn() === 'ignoree');
 q("UPDATE transactions SET etat_vie = 'active' WHERE id = ?", [$txR]);
 
-// R-11 (écran) : depuis À venir, un toucher mène au bon formulaire; bandeau tant qu'il reste des récurrences détectées
+// R-11 (screen): from Upcoming, one tap leads to the right form; banner while detected recurrences remain
 q("INSERT INTO recurrences (nom, motif, sens, frequence, date_ref, montant_cents, source) VALUES ('Détectée essai', 'ZZDETECT', 'sortie', 'mois', '2026-12-05', 1000, 'detectee')");
 $idR11 = (int)db()->lastInsertId();
 $r = $req('GET', '/mois?vue=a-venir&mois=2026-12');
@@ -181,17 +181,17 @@ ok('R-11 : lien vers /admin/recurrences#r<id> et bandeau « à vérifier »', st
 ok('R-11 : le formulaire porte id="r<id>"', str_contains($req('GET', '/admin/recurrences')['corps'], 'id="r' . $idR11 . '"'));
 q('DELETE FROM recurrences WHERE id = ?', [$idR11]);
 
-// R-38 : un revenu sans mode est accepté; message selon le type
+// R-38: income without a payment mode is accepted; message depends on the type
 $r = $req('POST', '/api/saisie', ['cle_client' => 'f1f1f1f1-0b0a-4098-8765-43210fedcba1', 'montant' => '25', 'nature' => 'revenu'], 'json');
 ok('R-38 : revenu saisi sans mode de paiement : accepté', $r['code'] === 200 && $nb("SELECT COUNT(*) FROM transactions WHERE cle_client = 'f1f1f1f1-0b0a-4098-8765-43210fedcba1' AND nature = 'revenu' AND montant_cents = 2500") === 1);
 ok('R-38 : message « Revenu enregistré »', str_contains((string)file_get_contents("$dir/sess_$sid"), 'Revenu enregistré.'));
 q("DELETE FROM transactions WHERE cle_client = 'f1f1f1f1-0b0a-4098-8765-43210fedcba1'");
 
-// R-39 : deux couleurs de barre du navigateur en mode auto
+// R-39: two browser bar colours in auto mode
 $r = $req('GET', '/journal');
 ok('R-39 : theme-color clair et sombre selon le cellulaire', str_contains($r['corps'], 'media="(prefers-color-scheme: light)"') && str_contains($r['corps'], 'media="(prefers-color-scheme: dark)" content="#021728"'));
 
-// R-48 : objectif sur le compte d'épargne, affiché dans Valeur nette
+// R-48: goal on the savings account, shown in Net worth
 $cE = q('SELECT * FROM comptes WHERE id = 3')->fetch();
 $req('POST', '/admin/compte', ['id' => '3', 'nom' => $cE['nom'], 'type' => 'epargne', 'suivi' => '1', 'cible' => '10000', 'cible_date' => '2027-12-01']);
 $r = $req('GET', '/avoir');
@@ -199,13 +199,13 @@ ok('R-48 : objectif enregistré et affiché avec le montant par mois', $nb('SELE
 $req('POST', '/admin/compte', ['id' => '1', 'nom' => 'Chèque', 'type' => 'cheque', 'suivi' => '1', 'inclus' => '1', 'cible' => '500']);
 ok('R-48 : pas d\'objectif sur un compte chèques', q('SELECT cible_cents FROM comptes WHERE id = 1')->fetchColumn() === null);
 
-// R-19 : une erreur de base dans Administration est écrite au journal PHP, l'écran garde un message simple
-q('RENAME TABLE recurrences TO recurrences_cachee'); // panne de base simulée, sur la base d'essai seulement
+// R-19: a database error in Administration is written to the PHP log, the screen keeps a simple message
+q('RENAME TABLE recurrences TO recurrences_cachee'); // simulated database failure, on the test database only
 $r = $req('POST', '/admin/recurrence', ['id' => '0', 'nom' => 'Erreur essai', 'motif' => 'ZZERR', 'frequence' => 'mois', 'date_ref' => '2026-12-01', 'montant' => '10']);
 q('RENAME TABLE recurrences_cachee TO recurrences');
 ok('R-19 : erreur de base notée au journal PHP, jamais à l\'écran', str_contains($r['err'], 'Picsou admin : PDOException') && !str_contains($r['corps'], 'SQLSTATE') && $nb("SELECT COUNT(*) FROM recurrences WHERE motif = 'ZZERR'") === 0);
 
-// R-20 : règle et récurrence vers un compte ou une catégorie qui n'existe pas : refusées avec un message clair; bornes
+// R-20: rule and recurrence pointing to an account or category that does not exist: refused with a clear message; bounds
 $nR = $nb('SELECT COUNT(*) FROM regles'); $nRec = $nb('SELECT COUNT(*) FROM recurrences');
 $req('POST', '/admin/regle', ['id' => '0', 'nom' => 'Essai', 'motif' => 'ZZ', 'action' => 'categorie', 'categorie' => '1', 'compte' => '9999', 'priorite' => '10', 'actif' => '1']);
 $req('POST', '/admin/regle', ['id' => '0', 'nom' => 'Essai', 'motif' => 'ZZ', 'action' => 'categorie', 'categorie' => '9999', 'priorite' => '10', 'actif' => '1']);
@@ -218,14 +218,14 @@ ok('R-20 : message clair (« Compte inconnu »)', str_contains((string)file_get_
 $lance = false; try { q("INSERT INTO regles (nom, marchand_contient, action, categorie_id, priorite) VALUES ('x', 'x', 'categorie', 9999, 1)"); } catch (PDOException) { $lance = true; }
 ok('R-20 : la base refuse aussi une catégorie inexistante (clé étrangère)', $lance);
 
-// R-15 : la page Budget ne liste que les enveloppes
+// R-15: the Budget page only lists envelopes
 $r = $req('GET', '/admin/budget');
 ok('R-15 : Budget : un champ par enveloppe, rien d\'autre', $r['code'] === 200 && substr_count($r['corps'], 'name="budget[') === count(enveloppes_liste()) && !str_contains($r['corps'], 'name="budget[5]"'));
 $avantB = $nb('SELECT COUNT(*) FROM budget');
 $req('POST', '/admin/budget', ['mois' => '2026-12', 'budget' => [5 => '999']]);
 ok('R-15 : un budget envoyé pour une catégorie hors enveloppe est ignoré', $nb('SELECT COUNT(*) FROM budget') === $avantB);
 
-// R-08 : « Jumeler à » depuis la page Saisie
+// R-08: "Jumeler à" (match to) from the Entry page
 putenv('PICSOU_AUJOURDHUI=' . aujourdhui());
 $r = $req('GET', '/saisie');
 ok('R-08 : section « Saisies sans ligne de banque » affichée', $r['code'] === 200 && str_contains($r['corps'], 'Saisies sans ligne de banque') && str_contains($r['corps'], "/saisie/orpheline/$orphId"));
@@ -233,7 +233,7 @@ $r = $req('POST', "/saisie/orpheline/$orphId", ['action' => 'jumeler', 'importee
 ok('R-08 : après « Jumeler à », l\'enveloppe compte 52 $ et non 97 $', depense_de(3, $dO, $dO) === 5200 && !in_array($orphId, array_map(fn($t) => (int)$t['id'], saisies_orphelines(aujourdhui())), true));
 putenv('PICSOU_AUJOURDHUI');
 
-// R-04 : « Mouvements à confirmer » : le virement seul devient une dépense et compte dans le mois
+// R-04: "Mouvements à confirmer": the lone transfer becomes an expense and counts in the month
 $mvId = $nb("SELECT id FROM transactions WHERE hunch_id = 'a8'");
 $r = $req('GET', '/a-classer');
 ok('R-04 : section Mouvements à confirmer affichée', $r['code'] === 200 && str_contains($r['corps'], 'Mouvements à confirmer') && str_contains($r['corps'], "/mouvement/$mvId"));
@@ -245,7 +245,7 @@ $r = $req('POST', "/mouvement/$mvId", ['choix' => 'nimporte']);
 ok('R-04 : mouvement déjà tranché : plus proposé', $r['code'] === 404);
 foreach (glob("$dir/sess_*") as $f) unlink($f);
 
-// Connexion par mot de passe de secours : nom d'utilisateur exigé (session neuve, non connectée)
+// Sign-in with the backup password: user name required (fresh, signed-out session)
 q('UPDATE usager SET mdp_hash = ? WHERE id = 1', [password_hash('un-mot-de-passe-essai', PASSWORD_ARGON2ID)]);
 $connexion = function (string $nom) use ($dir): string {
     $sid2 = bin2hex(random_bytes(16)); $cs2 = bin2hex(random_bytes(32));
@@ -253,7 +253,7 @@ $connexion = function (string $nom) use ($dir): string {
     $p = proc_open(['php', __DIR__ . '/requete.php', 'POST', '/connexion', $sid2, http_build_query(['nom' => $nom, 'mdp' => 'un-mot-de-passe-essai', '_csrf' => $cs2]), 'form'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp);
     $out = stream_get_contents($pp[1]); $er = stream_get_contents($pp[2]); proc_close($p);
     if (getenv('PICSOU_DEBUG')) fwrite(STDERR, substr($out, -400) . $er);
-    return (string)q("SELECT ok FROM tentatives WHERE methode = 'mdp' ORDER BY id DESC LIMIT 1")->fetchColumn(); // le résultat de la tentative, noté par l'app
+    return (string)q("SELECT ok FROM tentatives WHERE methode = 'mdp' ORDER BY id DESC LIMIT 1")->fetchColumn(); // the attempt's result, recorded by the app
 };
 ok('connexion : bon nom (casse ignorée) et bon mot de passe', $connexion('ESSAI') === '1');
 ok('connexion : mauvais nom refusé même avec le bon mot de passe', $connexion('Autre') === '0');
@@ -264,7 +264,7 @@ $p4 = proc_open(['php', __DIR__ . '/requete.php', 'GET', '/admin/securite', $sid
 $o4 = stream_get_contents($pp4[1]); stream_get_contents($pp4[2]); proc_close($p4);
 ok('R-42 : l\'adresse est affichée dans Administration, Sécurité', str_contains($o4, 'mot de passe · refusée · 127.0.0.1'));
 
-// R-01 : les échecs de clé d'accès ne bloquent jamais la connexion; le délai du mot de passe est plafonné (base d'essai seulement).
+// R-01: passkey failures never lock the sign-in; the password delay is capped (test database only).
 $anonyme = function (string $chemin, array $corps, string $type) use ($dir): array {
     $sid3 = bin2hex(random_bytes(16)); $cs3 = bin2hex(random_bytes(32));
     file_put_contents("$dir/sess_$sid3", "csrf|s:64:\"$cs3\";");

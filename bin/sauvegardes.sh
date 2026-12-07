@@ -1,11 +1,12 @@
 #!/bin/bash
-# Picsou : copies hebdomadaires (4) et mensuelles (6) du dump quotidien fait par /opt/kaifi/bin/sauvegarde-bd (7 jours).
-# Lancé en root par /etc/cron.d/picsou (après le dump). Écrit l'état dans /etc/picsou/sauvegardes.json (dossier de root, jamais dans storage/,
-# que l'usager picsou contrôle : un lien symbolique y ferait écrire root ailleurs).
-# Copies chiffrées hors du serveur (R-12) : si SAUVEGARDE_CLE_AGE (clé publique age de Marc, « age1... ») et SAUVEGARDE_DESTINATION
-# (dossier hors du serveur, déjà monté) sont remplis dans /etc/picsou/picsou.env et que l'outil age est installé, chaque copie
-# hebdomadaire et mensuelle est chiffrée vers la destination (« .sql.gz.age »). Sinon : inactif, rien ne sort du serveur.
-# Variables d'essai (tests seulement) : PICSOU_ENV, SAUVEGARDE_SRC, SAUVEGARDE_ETAT.
+# Picsou: weekly (4) and monthly (6) copies of the daily database dump (expected in SAUVEGARDE_SRC, 7 days kept by the dump job).
+# Run as root by /etc/cron.d/picsou (after the dump). Writes its status to /etc/picsou/sauvegardes.json (a root folder, never storage/,
+# which the picsou user controls: a symbolic link there could make root write elsewhere).
+# Encrypted off-server copies (R-12): if SAUVEGARDE_CLE_AGE (the owner's age public key, "age1...") and SAUVEGARDE_DESTINATION
+# (an off-server folder, already mounted) are set in /etc/picsou/picsou.env and the age tool is installed, every weekly
+# and monthly copy is encrypted to the destination (".sql.gz.age"). Otherwise: inactive, nothing leaves the server.
+# Test variables (tests only): PICSOU_ENV, SAUVEGARDE_SRC, SAUVEGARDE_ETAT.
+# The status strings below are read by the app and the tests: keep them as they are.
 set -euo pipefail
 SRC=${SAUVEGARDE_SRC:-/var/backups/apps/picsou}
 ENVF=${PICSOU_ENV:-/etc/picsou/picsou.env}
@@ -20,7 +21,7 @@ if [ -n "$dernier" ]; then
   { ls -t "$SRC"/mensuel/*.sql.gz 2>/dev/null || true; } | tail -n +7 | xargs -r rm -f
 fi
 
-# Lecture des deux valeurs sans exécuter le fichier d'environnement.
+# Read both values without executing the environment file.
 val() { grep -m1 "^$1=" "$ENVF" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]' || true; }
 CLE=$(val SAUVEGARDE_CLE_AGE)
 DEST=$(val SAUVEGARDE_DESTINATION)
@@ -40,7 +41,7 @@ if [ -n "$CLE" ] && [ -n "$DEST" ]; then
         age -r "$CLE" -o "$cible.tmp" "$f" && mv "$cible.tmp" "$cible" && n=$((n + 1))
       done
     done
-    # Même nombre de copies que sur le serveur.
+    # Same number of copies as on the server.
     { ls -t "$DEST"/hebdo/*.age 2>/dev/null || true; } | tail -n +5 | xargs -r rm -f
     { ls -t "$DEST"/mensuel/*.age 2>/dev/null || true; } | tail -n +7 | xargs -r rm -f
     chiffre="ok : $n nouvelle(s) copie(s) chiffrée(s) le $(date +%F)"

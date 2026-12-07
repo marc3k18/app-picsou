@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/* Picsou : gabarit et composants HTML. Toute sortie passe par e(). Aucun script en ligne (CSP stricte). */
+/* Picsou: layout and HTML components. All output goes through e(). No inline script (strict CSP). */
 
 const ETATS = ['rythme' => 'dans le rythme', 'attention' => 'attention', 'trop_vite' => 'trop vite', 'depasse' => 'dépassé'];
 const NATURES = ['depense' => 'Dépense', 'revenu' => 'Revenu', 'virement' => 'Virement entre comptes', 'paiement_carte' => 'Paiement de carte', 'remboursement' => 'Remboursement'];
@@ -23,8 +23,8 @@ function date_courte(string $j): string
 }
 function nom_periode(string $p): string
 {
-    if (strlen($p) === 4) return $p; // technique
-    return ucfirst(MOIS[(int)substr($p, 5, 2) - 1]) . ' ' . substr($p, 0, 4); // technique
+    if (strlen($p) === 4) return $p; // technical
+    return ucfirst(MOIS[(int)substr($p, 5, 2) - 1]) . ' ' . substr($p, 0, 4); // technical
 }
 
 function m(int $c, bool $signe = false): string { return '<span class="montant">' . e(montant_format($c, $signe)) . '</span>'; }
@@ -63,7 +63,7 @@ function icone(string $n): string
     return '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true">' . $p . '</svg>';
 }
 
-/** Couleur de la barre du navigateur (R-39) : claire en thème clair, foncée en sombre; en mode auto, selon le cellulaire. */
+/** Browser bar colour (R-39): light in light theme, dark in dark theme; in auto mode, follows the phone. */
 function barre_navigateur(string $theme): string
 {
     $clair = (string)env('BARRE_CLAIRE', '#F5F3EE'); $sombre = (string)env('BARRE_SOMBRE', '#021728');
@@ -74,7 +74,7 @@ function barre_navigateur(string $theme): string
     };
 }
 
-/** Page complète. $actif : onglet de navigation. $script : nom d'un module JS à activer (data-page). */
+/** Full page. $actif: navigation tab. $script: name of a JS module to activate (data-page). */
 function page(string $titre, string $corps, string $actif = '', array $opt = []): never
 {
     entetes();
@@ -85,7 +85,7 @@ function page(string $titre, string $corps, string $actif = '', array $opt = [])
     if (connecte() && empty($opt['sans_nav'])) {
         $items = ['accueil' => ['/', 'Aujourd\'hui', 'accueil'], 'enveloppes' => ['/enveloppes', 'Enveloppes', 'enveloppe'], 'mois' => ['/mois', 'Mois', 'calendrier'],
                   'avoir' => ['/avoir', 'Avoir', 'avoir']];
-        // Onglets en haut, sous l'en-tête commun, comme Tchin; Transactions, Réglages et Journal sont dans le menu du compte.
+        // Tabs at the top, under the shared header; Transactions, Settings and Changelog are in the account menu.
         $nav = '<header class="haut"><a class="marque" href="/"><img class="embleme" src="/embleme.png" alt="" width="34" height="34"><span>Picsou</span></a>' . menu_compte() . '</header>'
             . '<nav class="barre" aria-label="Navigation">';
         foreach ($items as $k => [$u, $l, $i]) $nav .= '<a href="' . $u . '"' . ($k === $actif ? ' aria-current="page"' : '') . '>' . icone($i) . '<span>' . e($l) . '</span></a>';
@@ -107,7 +107,7 @@ function page(string $titre, string $corps, string $actif = '', array $opt = [])
     exit;
 }
 
-/** Menu du compte en haut à droite (repris du style de Tchin et de Pu d'Puff!, copié ici) : initiale, liens avec icônes, déconnexion. */
+/** Account menu at the top right: initial, links with icons, sign-out. */
 function menu_compte(): string
 {
     $nom = trim((string)reglage('prenom'));
@@ -153,7 +153,7 @@ function select_compte(string $nom, ?int $choisi, string $vide = 'Non précisé'
 
 function etat_badge(string $etat): string { return '<span class="etat etat-' . e($etat) . '">' . e(ETATS[$etat] ?? $etat) . '</span>'; }
 
-/** Ligne de transaction pour les listes. */
+/** Transaction row for lists. */
 function ligne_tx(array $t): string
 {
     $j = $t['date_achat'] ?? $t['date_tx'];
@@ -172,17 +172,17 @@ function ligne_tx(array $t): string
         . '<span class="tx-d' . ((int)$t['montant_cents'] > 0 ? ' plus' : '') . '">' . e(montant_format((int)$t['montant_cents'], true)) . '</span></a></li>';
 }
 
-/** Courbe SVG du solde projeté d'ici la prochaine entrée (rendue par PHP, aucune bibliothèque). */
+/** SVG curve of the projected balance until the next income (rendered by PHP, no library). */
 function svg_projection(array $points, int $zone): string
 {
     $n = count($points);
-    if ($n < 2) return ''; // technique
-    $w = 326; $h = 120; $mx = 8; $my = 14; // technique : dimensions du dessin
+    if ($n < 2) return ''; // technical
+    $w = 326; $h = 120; $mx = 8; $my = 14; // technical: drawing dimensions
     $vals = array_column($points, 'solde');
     $lo = min(min($vals), $zone, 0); $hi = max(max($vals), $zone);
     if ($hi === $lo) $hi = $lo + 100;
-    $x = fn($i) => $mx + ($w - 2 * $mx) * $i / max(1, $n - 1); // technique
-    $y = fn($v) => $my + ($h - 2 * $my) * ($hi - $v) / ($hi - $lo); // technique
+    $x = fn($i) => $mx + ($w - 2 * $mx) * $i / max(1, $n - 1); // technical
+    $y = fn($v) => $my + ($h - 2 * $my) * ($hi - $v) / ($hi - $lo); // technical
     $pts = [];
     foreach ($points as $i => $p) $pts[] = round($x($i), 1) . ',' . round($y($p['solde']), 1);
     $min = min($vals); $iMin = array_search($min, $vals, true);
@@ -202,15 +202,15 @@ function periode_demandee(): string
 
 function nav_mois(string $url, string $p): string
 {
-    $sep = str_contains($url, '?') ? '&amp;' : '?'; // l'adresse peut déjà porter la vue (/mois?vue=flux)
+    $sep = str_contains($url, '?') ? '&amp;' : '?'; // the URL may already carry the view (/mois?vue=flux)
     return '<nav class="nav-mois"><a href="' . e($url) . $sep . 'mois=' . e(periode_precedente($p)) . '" aria-label="Mois précédent">' . icone('retour') . '</a><strong>' . e(nom_periode($p)) . '</strong>'
         . ($p < periode_mois(aujourdhui()) ? '<a class="suivant" href="' . e($url) . $sep . 'mois=' . e(periode_suivante($p)) . '" aria-label="Mois suivant">' . icone('retour') . '</a>' : '<span></span>') . '</nav>';
 }
 
 /**
- * Champ de formulaire : « <label>Libellé <input ...></label> » (R-37). Le libellé est un texte du code (jamais une donnée).
- * $attr garde l'ordre des attributs : les clés « name » et « value » y marquent leur place (sinon : name en premier, value en dernier);
- * true : attribut sans valeur (required); false : attribut absent (« value » => false : aucun attribut value).
+ * Form field: "<label>Label <input ...></label>" (R-37). The label is text from the code (never data).
+ * $attr keeps the attribute order: the "name" and "value" keys mark their position (otherwise: name first, value last);
+ * true: attribute without a value (required); false: attribute omitted ("value" => false: no value attribute).
  */
 function champ(string $libelle, string $nom, string $valeur, array $attr = []): string
 {
@@ -224,22 +224,22 @@ function champ(string $libelle, string $nom, string $valeur, array $attr = []): 
     return '<label>' . $libelle . ' <input' . $h . '></label>';
 }
 
-/** Pastille de la couleur d'une catégorie (posée en CSSOM par app.js, la CSP refuse les attributs style). Rien si la couleur n'est pas valide. */
+/** Category colour dot (set through the CSSOM by app.js, since the CSP refuses style attributes). Nothing if the colour is invalid. */
 function pastille(string $couleur): string
 {
     return preg_match('/^#[0-9a-fA-F]{6}$/', $couleur) ? '<span class="pastille" data-couleur="' . e($couleur) . '"></span>' : '';
 }
 
-/** Champ caché. */
+/** Hidden field. */
 function cache(string $nom, string $valeur): string { return '<input type="hidden" name="' . e($nom) . '" value="' . e($valeur) . '">'; }
 
-/** Case à cocher dans son libellé (valeur 1). */
+/** Checkbox inside its label (value 1). */
 function case_cocher(string $nom, string $libelle, bool $coche): string
 {
     return '<label class="case"><input type="checkbox" name="' . e($nom) . '" value="1"' . ($coche ? ' checked' : '') . '> ' . $libelle . '</label>';
 }
 
-/** Options d'une liste : clé => libellé, $choisi coché. */
+/** Options of a select: key => label, $choisi selected. */
 function options(array $choix, string $choisi): string
 {
     return implode('', array_map(fn($k, $l) => '<option value="' . $k . '"' . ($choisi === (string)$k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($choix), $choix));

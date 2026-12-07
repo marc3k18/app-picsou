@@ -1,49 +1,49 @@
 <?php
 declare(strict_types=1);
 /*
- * Picsou : calculs purs. Aucun accès à la base, aucun réglage lu ici : tout arrive en paramètre.
- * Montants : entiers en cents. Dates : chaînes AAAA-MM-JJ. « Aujourd'hui » est fourni par l'appelant (America/Toronto).
- * Couvert par tests/run.php.
- * Les nombres marqués « technique » sont des faits du calendrier ou du format, pas des réglages.
+ * Picsou: pure calculations. No database access, no setting read here: everything comes in as a parameter.
+ * Amounts: integers in cents. Dates: YYYY-MM-DD strings. "Today" is supplied by the caller (America/Toronto).
+ * Covered by tests/run.php.
+ * Numbers marked "technical" are calendar or format facts, not settings.
  */
 
-/* ---------------------------------------------------------------- Montants */
+/* ---------------------------------------------------------------- Amounts */
 
-/** Montant tapé par Marc vers des cents (toujours positif). null si vide. Lance InvalidArgumentException si invalide.
- * Accepte « 12,50 », « 12.5 », « 1 234,56 » (espaces ordinaires ou insécables), avec ou sans « $ ». Jamais de flottant. */
+/** Amount typed by the user to cents (always positive). null if empty. Throws InvalidArgumentException if invalid.
+ * Accepts "12,50", "12.5", "1 234,56" (regular or non-breaking spaces), with or without "$". Never a float. */
 function montant_parse(string $s): ?int
 {
     $t = str_replace(['$', ' ', "\u{00A0}", "\u{202F}", "\t"], '', trim($s));
     if ($t === '') return null;
     if (str_contains($t, ',') && str_contains($t, '.')) throw new InvalidArgumentException('Montant ambigu : utilise la virgule pour les cents.');
     $t = str_replace(',', '.', $t);
-    if (!preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $t, $m)) { // technique : 9 chiffres, 2 décimales
+    if (!preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $t, $m)) { // technical: 9 digits, 2 decimals
         throw new InvalidArgumentException('Montant invalide : écris-le comme 12,50 (deux décimales au plus).');
     }
-    $cents = str_pad($m[2] ?? '', 2, '0'); // technique
+    $cents = str_pad($m[2] ?? '', 2, '0'); // technical
     return (int)$m[1] * 100 + (int)$cents;
 }
 
-/** 123456 vers « 1 234,56 $ » (espace fine insécable). Signe moins ordinaire, jamais de tiret long ou moyen. */
+/** 123456 to "1 234,56 $" (narrow no-break space). Regular minus sign, never an en or em dash. */
 function montant_format(int $c, bool $signe = false): string
 {
     $neg = $c < 0;
     $a = abs($c);
     $ent = intdiv($a, 100);
     $dec = $a % 100;
-    $s = number_format($ent, 0, ',', "\u{202F}") . ',' . str_pad((string)$dec, 2, '0', STR_PAD_LEFT) . "\u{202F}$"; // technique
+    $s = number_format($ent, 0, ',', "\u{202F}") . ',' . str_pad((string)$dec, 2, '0', STR_PAD_LEFT) . "\u{202F}$"; // technical
     if ($neg) return '-' . $s;
     return $signe && $c > 0 ? '+' . "\u{202F}" . $s : $s;
 }
 
-/** Montant arrondi au dollar, pour les grands chiffres d'affichage : « 1 235 $ ». Arrondi vers le bas en valeur absolue. */
+/** Amount rounded to the dollar, for large display figures: "1 235 $". Rounded down in absolute value. */
 function montant_court(int $c): string
 {
     $s = number_format(intdiv(abs($c), 100), 0, ',', "\u{202F}") . "\u{202F}$";
     return $c < 0 ? '-' . $s : $s;
 }
 
-/* ---------------------------------------------------------------- Calendrier */
+/* ---------------------------------------------------------------- Calendar */
 
 function d(string $jour): DateTimeImmutable
 {
@@ -57,19 +57,19 @@ function jour_plus(string $jour, int $n): string
     return d($jour)->modify(($n >= 0 ? '+' : '') . $n . ' day')->format('Y-m-d');
 }
 
-/** Écart en jours civils (b moins a), sans secondes : insensible aux changements d'heure. */
+/** Difference in calendar days (b minus a), without seconds: immune to daylight saving changes. */
 function jours_entre(string $a, string $b): int
 {
     return (int)d($a)->diff(d($b))->format('%r%a');
 }
 
-function periode_mois(string $jour): string { return substr($jour, 0, 7); } // technique : AAAA-MM
-function periode_annee(string $jour): string { return substr($jour, 0, 4); } // technique : AAAA
+function periode_mois(string $jour): string { return substr($jour, 0, 7); } // technical : AAAA-MM
+function periode_annee(string $jour): string { return substr($jour, 0, 4); } // technical : AAAA
 
-/** Premier et dernier jour d'une période AAAA-MM ou AAAA. */
+/** First and last day of a YYYY-MM or YYYY period. */
 function periode_bornes(string $p): array
 {
-    if (preg_match('/^\d{4}$/', $p)) return ["$p-01-01", "$p-12-31"]; // technique
+    if (preg_match('/^\d{4}$/', $p)) return ["$p-01-01", "$p-12-31"]; // technical
     if (!preg_match('/^\d{4}-\d{2}$/', $p)) throw new InvalidArgumentException("Période invalide : $p");
     $debut = "$p-01";
     return [$debut, d($debut)->format('Y-m-t')];
@@ -81,7 +81,7 @@ function periode_jours(string $p): int
     return jours_entre($a, $b) + 1;
 }
 
-/** Jours restants dans la période, aujourd'hui compris (le 14 décembre : 18). Jamais moins de 1 dans la période. */
+/** Days left in the period, today included (on December 14: 18). Never less than 1 within the period. */
 function jours_restants(string $aujourdhui, string $p): int
 {
     [$a, $b] = periode_bornes($p);
@@ -90,7 +90,7 @@ function jours_restants(string $aujourdhui, string $p): int
     return jours_entre($aujourdhui, $b) + 1;
 }
 
-/** Jours écoulés, aujourd'hui compris (le 15 d'un mois de 30 jours : 15). */
+/** Days elapsed, today included (on the 15th of a 30-day month: 15). */
 function jours_ecoules(string $aujourdhui, string $p): int
 {
     [$a, $b] = periode_bornes($p);
@@ -111,30 +111,30 @@ function periode_suivante(string $p): string
     return d("$p-01")->modify('+1 month')->format('Y-m');
 }
 
-/* ---------------------------------------------------------------- Enveloppes */
+/* ---------------------------------------------------------------- Envelopes */
 
-/** Montant par jour : reste divisé par les jours restants (aujourd'hui compris), arrondi vers le bas au cent.
- * null quand il n'y a plus rien (reste nul ou négatif) ou plus de jours : l'écran montre alors le dépassement. */
+/** Amount per day: remaining divided by days left (today included), rounded down to the cent.
+ * null when nothing is left (zero or negative remainder) or no days are left: the screen then shows the overrun. */
 function par_jour(int $reste, int $joursRestants): ?int
 {
     if ($reste <= 0 || $joursRestants <= 0) return null;
     return intdiv($reste, $joursRestants);
 }
 
-/** État d'une enveloppe. $depense et $disponible en cents (dépense positive).
- * Avance = % dépensé moins % du temps écoulé (aujourd'hui compris). Calcul en entiers. */
+/** State of an envelope. $depense and $disponible in cents (spending is positive).
+ * Lead = % spent minus % of time elapsed (today included). Integer arithmetic. */
 function etat_enveloppe(int $depense, int $disponible, int $joursEcoules, int $joursPeriode, int $seuilAttention, int $seuilTropVite): string
 {
     if ($depense > $disponible) return 'depasse';
     if ($disponible <= 0) return 'rythme';
-    // avance >= s  <=>  depense*100*J - jours*100*D >= s*D*J
+    // lead >= s  <=>  depense*100*J - jours*100*D >= s*D*J
     $gauche = $depense * 100 * $joursPeriode - $joursEcoules * 100 * $disponible;
     if ($gauche >= $seuilTropVite * $disponible * $joursPeriode) return 'trop_vite';
     if ($gauche >= $seuilAttention * $disponible * $joursPeriode) return 'attention';
     return 'rythme';
 }
 
-/** Pourcentage entier dépensé (pour la jauge), borné à 0..100. */
+/** Whole percentage spent (for the gauge), clamped to 0..100. */
 function pct_depense(int $depense, int $disponible): int
 {
     if ($disponible <= 0) return $depense > 0 ? 100 : 0;
@@ -142,10 +142,10 @@ function pct_depense(int $depense, int $disponible): int
 }
 
 /**
- * Chaîne des périodes d'une enveloppe, du plus ancien au plus récent. Le report n'est jamais stocké : il se recalcule ici.
- * $periodes : liste de ['periode' => 'AAAA-MM', 'budget' => cents, 'ajustements' => cents, 'depense' => cents (positif)].
- * Disponible = budget + report + ajustements; reste = disponible moins dépensé; report suivant = reste (positif ou négatif) si $report.
- * Retourne la même liste, enrichie de report, disponible et reste.
+ * Chain of an envelope's periods, oldest to newest. The carry-over is never stored: it is recomputed here.
+ * $periodes: list of ['periode' => 'YYYY-MM', 'budget' => cents, 'ajustements' => cents, 'depense' => cents (positive)].
+ * Available = budget + carry-over + adjustments; remaining = available minus spent; next carry-over = remaining (positive or negative) if $report.
+ * Returns the same list, enriched with carry-over, available and remaining.
  */
 function chaine_enveloppe(array $periodes, bool $report): array
 {
@@ -160,13 +160,13 @@ function chaine_enveloppe(array $periodes, bool $report): array
     return $out;
 }
 
-/* ---------------------------------------------------------------- Au jour le jour */
+/* ---------------------------------------------------------------- Day to day */
 
 /**
- * Projection par jour d'ici la prochaine entrée.
- * $evenements : liste de ['jour' => AAAA-MM-JJ, 'cents' => signé, 'libelle' => ...]. Un événement daté avant aujourd'hui
- * (facture en retard) est compté aujourd'hui. Seuls les événements avant $fin (exclue) comptent : $fin est le jour de la prochaine entrée.
- * Retourne les points par jour, le point le plus bas et sa date, et les totaux qui sortent et qui entrent.
+ * Daily projection until the next income.
+ * $evenements: list of ['jour' => YYYY-MM-DD, 'cents' => signed, 'libelle' => ...]. An event dated before today
+ * (overdue bill) is counted today. Only events before $fin (exclusive) count: $fin is the day of the next income.
+ * Returns the daily points, the lowest point and its date, and the outgoing and incoming totals.
  */
 function projeter(int $solde, array $evenements, string $aujourdhui, string $fin): array
 {
@@ -192,14 +192,14 @@ function projeter(int $solde, array $evenements, string $aujourdhui, string $fin
     return ['points' => $points, 'min' => $min, 'min_jour' => $minJour, 'sorties' => $sorties, 'entrees' => $entrees, 'evenements' => $liste];
 }
 
-/** Disponible aujourd'hui = soldes réels des comptes inclus, moins les sorties connues d'ici la prochaine entrée,
- * moins (si réglé) ce que les enveloppes vont dépenser d'ici là. */
+/** Available today = actual balances of included accounts, minus known outflows until the next income,
+ * minus (if enabled) what the envelopes will spend until then. */
 function disponible_aujourdhui(int $soldesInclus, int $sortiesConnues, int $reserveEnveloppes): int
 {
     return $soldesInclus - $sortiesConnues - $reserveEnveloppes;
 }
 
-/** Ce que les enveloppes vont dépenser d'ici la prochaine entrée : pour chacune, min(reste, par jour fois jours). */
+/** What the envelopes will spend until the next income: for each, min(remaining, per day times days). */
 function reserve_enveloppes(array $enveloppes, int $joursJusquA): int
 {
     $t = 0;
@@ -211,14 +211,14 @@ function reserve_enveloppes(array $enveloppes, int $joursJusquA): int
     return $t;
 }
 
-/* ---------------------------------------------------------------- Récurrences */
+/* ---------------------------------------------------------------- Recurrences */
 
-/** Dates d'une récurrence entre $debut et $fin (inclus). Le jour du mois est gardé et ramené au dernier jour si besoin (31 vers 28 février). */
+/** Dates of a recurrence between $debut and $fin (inclusive). The day of month is kept and clamped to the last day if needed (31 to February 28). */
 function occurrences(string $frequence, string $ref, string $debut, string $fin): array
 {
     $out = [];
-    $pas = ['semaine' => 7, 'deux_semaines' => 14]; // technique
-    $mois = ['mois' => 1, 'trois_mois' => 3, 'annee' => 12]; // technique
+    $pas = ['semaine' => 7, 'deux_semaines' => 14]; // technical
+    $mois = ['mois' => 1, 'trois_mois' => 3, 'annee' => 12]; // technical
     if (isset($pas[$frequence])) {
         $n = (int)floor(jours_entre($ref, $debut) / $pas[$frequence]);
         for ($k = $n - 1; ; $k++) {
@@ -231,13 +231,13 @@ function occurrences(string $frequence, string $ref, string $debut, string $fin)
     if (!isset($mois[$frequence])) throw new InvalidArgumentException("Fréquence inconnue : $frequence");
     $r = d($ref);
     $jourRef = (int)$r->format('j');
-    $base = (int)$r->format('Y') * 12 + (int)$r->format('n') - 1; // technique
+    $base = (int)$r->format('Y') * 12 + (int)$r->format('n') - 1; // technical
     $dd = d($debut);
-    $nDebut = (int)$dd->format('Y') * 12 + (int)$dd->format('n') - 1 - $base; // technique
+    $nDebut = (int)$dd->format('Y') * 12 + (int)$dd->format('n') - 1 - $base; // technical
     $k0 = intdiv($nDebut, $mois[$frequence]) - 1;
     for ($k = $k0; ; $k++) {
         $m = $base + $k * $mois[$frequence];
-        $an = intdiv($m, 12); $mo = $m % 12 + 1; // technique
+        $an = intdiv($m, 12); $mo = $m % 12 + 1; // technical
         if ($m < 0) continue;
         $premier = sprintf('%04d-%02d-01', $an, $mo);
         $dernier = (int)d($premier)->format('t');
@@ -248,8 +248,8 @@ function occurrences(string $frequence, string $ref, string $debut, string $fin)
     return $out;
 }
 
-/** Statut d'une occurrence attendue. $trouvee : null ou ['jour' => ..., 'cents' => positif].
- * Variable : signalé seulement au-delà de sa tolérance (plus large). Retard : la fenêtre est passée sans rien trouver. */
+/** Status of an expected occurrence. $trouvee: null or ['jour' => ..., 'cents' => positive].
+ * Variable: flagged only beyond its (wider) tolerance. Late: the window has passed without a match. */
 function statut_occurrence(string $attendu, int $prevu, ?array $trouvee, string $aujourdhui, int $fenetre, int $tolerancePct): string
 {
     if ($trouvee !== null) {
@@ -262,8 +262,8 @@ function statut_occurrence(string $attendu, int $prevu, ?array $trouvee, string 
 }
 
 /**
- * Détection : un même marchand vu au moins $min fois avec un intervalle régulier. Retourne la fréquence devinée ou null.
- * $jours : dates triées. Tolérance d'intervalle : la fenêtre de récurrence.
+ * Detection: the same merchant seen at least $min times at a regular interval. Returns the guessed frequency or null.
+ * $jours: sorted dates. Interval tolerance: the recurrence window.
  */
 function deviner_frequence(array $jours, int $min, int $fenetre): ?string
 {
@@ -271,9 +271,9 @@ function deviner_frequence(array $jours, int $min, int $fenetre): ?string
     sort($jours);
     $ecarts = [];
     for ($i = 1; $i < count($jours); $i++) $ecarts[] = jours_entre($jours[$i - 1], $jours[$i]);
-    $cibles = ['semaine' => 7, 'deux_semaines' => 14, 'mois' => 30, 'trois_mois' => 91, 'annee' => 365]; // technique
+    $cibles = ['semaine' => 7, 'deux_semaines' => 14, 'mois' => 30, 'trois_mois' => 91, 'annee' => 365]; // technical
     foreach ($cibles as $f => $n) {
-        $marge = $fenetre + ($n >= 30 ? 2 : 0); // technique : longueur variable des mois
+        $marge = $fenetre + ($n >= 30 ? 2 : 0); // technical: variable month length
         $ok = true;
         foreach ($ecarts as $e) if (abs($e - $n) > $marge) { $ok = false; break; }
         if ($ok) return $f;
@@ -281,9 +281,9 @@ function deviner_frequence(array $jours, int $min, int $fenetre): ?string
     return null;
 }
 
-/* ---------------------------------------------------------------- Jumelage */
+/* ---------------------------------------------------------------- Matching */
 
-/** Marchand normalisé pour les empreintes et les comparaisons : majuscules sans accents, lettres seulement, espaces simples. */
+/** Normalized merchant for fingerprints and comparisons: uppercase without accents, letters only, single spaces. */
 function marchand_norme(string $s): string
 {
     $s = mb_strtoupper(trim($s));
@@ -293,17 +293,17 @@ function marchand_norme(string $s): string
     return trim($s);
 }
 
-/** Empreinte secondaire : compte, date, montant, marchand normalisé, rang (pour deux achats identiques le même jour). */
+/** Secondary fingerprint: account, date, amount, normalized merchant, rank (for two identical purchases on the same day). */
 function empreinte_tx(string $compte, string $jour, int $cents, string $marchand, int $rang): string
 {
     return hash('sha256', implode('|', [$compte, $jour, (string)$cents, marchand_norme($marchand), (string)$rang]));
 }
 
 /**
- * Évalue une saisie manuelle contre une ligne importée.
- * $s et $i : ['id','cents' (signé),'jour','compte_id' (null = non précisé),'mode','categorie_id','etat_banque','categorie_regle' (catégorie que la règle donnerait, ou null)].
- * $p : ['fenetre' => jours, 'pourboire_cents' => ..., 'pourboire_pct' => ...].
- * Retourne 'exact' (candidat à l'automatique), 'pourboire' (proposé seulement) ou 'non'.
+ * Scores a manual entry against an imported line.
+ * $s and $i: ['id','cents' (signed),'jour','compte_id' (null = unspecified),'mode','categorie_id','etat_banque','categorie_regle' (category the rule would give, or null)].
+ * $p: ['fenetre' => days, 'pourboire_cents' => ..., 'pourboire_pct' => ...].
+ * Returns 'exact' (candidate for automatic matching), 'pourboire' (tip, proposed only) or 'non'.
  */
 function jumelage_evaluer(array $s, array $i, array $p): string
 {
@@ -322,9 +322,9 @@ function jumelage_evaluer(array $s, array $i, array $p): string
 }
 
 /**
- * Décide pour un lot : retourne ['auto' => [[saisie_id, importee_id]], 'propose' => [[saisie_id, importee_id, raison]]].
- * Automatique seulement si : exact, candidat unique dans les deux sens, catégorie compatible avec la règle, non refusé avant.
- * $refus : ensemble « saisie_id:importee_id ».
+ * Decides for a batch: returns ['auto' => [[saisie_id, importee_id]], 'propose' => [[saisie_id, importee_id, raison]]].
+ * Automatic only if: exact, single candidate in both directions, category compatible with the rule, not refused before.
+ * $refus: set of "saisie_id:importee_id".
  */
 function jumelage_decider(array $saisies, array $importees, array $p, array $refus, bool $autoPermis): array
 {
@@ -346,8 +346,8 @@ function jumelage_decider(array $saisies, array $importees, array $p, array $ref
     return ['auto' => $auto, 'propose' => $propose];
 }
 
-/** Plusieurs saisies du même jour dont la somme égale une ligne importée (45 $ et 15 $ pour 60 $). Proposé, jamais automatique.
- * Retourne des listes d'ids de saisies (au plus $max saisies par groupe). */
+/** Several entries on the same day whose sum equals an imported line ($45 and $15 for $60). Proposed, never automatic.
+ * Returns lists of entry ids (at most $max entries per group). */
 function jumelage_groupes(array $saisies, array $importee, int $fenetre, int $max): array
 {
     $cands = array_values(array_filter($saisies, fn($s) => $s['mode'] !== 'comptant'
@@ -358,7 +358,7 @@ function jumelage_groupes(array $saisies, array $importee, int $fenetre, int $ma
     $n = count($cands);
     $cible = (int)$importee['cents'];
     $rec = function (int $debut, array $pris, int $somme) use (&$rec, &$out, $cands, $n, $cible, $max): void {
-        if (count($pris) >= 2 && $somme === $cible) { $out[] = $pris; return; } // technique
+        if (count($pris) >= 2 && $somme === $cible) { $out[] = $pris; return; } // technical
         if (count($pris) >= $max) return;
         for ($k = $debut; $k < $n; $k++) {
             $rec($k + 1, array_merge($pris, [$cands[$k]['id']]), $somme + (int)$cands[$k]['cents']);
@@ -368,12 +368,12 @@ function jumelage_groupes(array $saisies, array $importee, int $fenetre, int $ma
     return $out;
 }
 
-/* ---------------------------------------------------------------- Flux (Sankey) */
+/* ---------------------------------------------------------------- Cash flow (Sankey) */
 
 /**
- * Nœuds et liens du flux d'un mois. $entrees : [source => cents positifs], $sorties : [categorie => cents positifs].
- * Trop de catégories : les plus petites vont dans « Autres ». Mois déficitaire : source « Puisé dans le coussin ».
- * Surplus : sortie « Reste ». Invariant : somme des entrées = somme des sorties, au cent.
+ * Nodes and links of a month's cash flow. $entrees: [source => positive cents], $sorties: [category => positive cents].
+ * Too many categories: the smallest go into "Autres". Deficit month: source "Puisé dans le coussin" (drawn from savings).
+ * Surplus: outflow "Reste". Invariant: sum of inflows = sum of outflows, to the cent.
  */
 function sankey(array $entrees, array $sorties, int $maxNoeuds): array
 {
@@ -400,36 +400,36 @@ function sankey(array $entrees, array $sorties, int $maxNoeuds): array
             'total_entrees' => array_sum($entrees), 'total_sorties' => array_sum($sorties)];
 }
 
-/* ---------------------------------------------------------------- Rapprochement */
+/* ---------------------------------------------------------------- Reconciliation */
 
-/** Solde attendu = ancre + transactions comptées depuis l'ancre. Écart = rapporté moins attendu. */
+/** Expected balance = anchor + counted transactions since the anchor. Gap = reported minus expected. */
 function rapprochement(int $ancre, array $montants, int $rapporte): array
 {
     $attendu = $ancre + array_sum(array_map('intval', $montants));
     return ['attendu' => $attendu, 'ecart' => $rapporte - $attendu, 'concilie' => $rapporte === $attendu];
 }
 
-/* ---------------------------------------------------------------- Placements */
+/* ---------------------------------------------------------------- Investments */
 
 /**
- * Rendement d'une période, méthode de Dietz modifiée avec les cotisations supposées étalées (comptées à moitié).
- * Retourne des centièmes de pour cent (327 = 3,27 %), ou null si le dénominateur n'est pas positif.
+ * Return over a period, modified Dietz method with contributions assumed spread out (counted at half weight).
+ * Returns hundredths of a percent (327 = 3.27 %), or null if the denominator is not positive.
  */
 function rendement_dietz(int $debut, int $cotisations, int $retraits, int $fin): ?int
 {
     $net = $cotisations - $retraits;
-    $base = 2 * $debut + $net; // technique : (V0 + flux / 2) multiplié par 2 pour rester en entiers
+    $base = 2 * $debut + $net; // technical: (V0 + flows / 2) multiplied by 2 to stay in integers
     if ($base <= 0) return null;
-    return (int)round(2 * ($fin - $debut - $net) * 10000 / $base); // technique : centièmes de pour cent
+    return (int)round(2 * ($fin - $debut - $net) * 10000 / $base); // technical: hundredths of a percent
 }
 
-/** Pourcentage en centièmes vers texte : 927 devient « 9,27 % ». */
+/** Percentage in hundredths to text: 927 becomes "9,27 %". */
 function pct_format(int $pc): string
 {
-    return ($pc < 0 ? 'moins ' : '') . number_format(abs($pc) / 100, 2, ',', ' ') . ' %'; // technique : centièmes
+    return ($pc < 0 ? 'moins ' : '') . number_format(abs($pc) / 100, 2, ',', ' ') . ' %'; // technical: hundredths
 }
 
-/** Montant signé saisi : un signe moins devant est permis (dettes, rendements négatifs). */
+/** Signed amount typed in: a leading minus sign is allowed (debts, negative returns). */
 function montant_parse_signe(string $s): ?int
 {
     $t = trim($s);
@@ -438,15 +438,15 @@ function montant_parse_signe(string $s): ?int
     return $v === null ? null : ($neg ? -$v : $v);
 }
 
-/* ---------------------------------------------------------------- Dettes */
+/* ---------------------------------------------------------------- Debts */
 
-/** Intérêts d'un mois sur un solde dû (cents positifs), taux annuel en points de base (1999 = 19,99 %). Arrondi au cent. */
+/** One month of interest on an amount owed (positive cents), annual rate in basis points (1999 = 19.99 %). Rounded to the cent. */
 function interets_mois(int $soldeDu, int $tauxPb): int
 {
-    return intdiv($soldeDu * $tauxPb + 60000, 120000); // technique : 12 mois fois 10 000 points de base, arrondi
+    return intdiv($soldeDu * $tauxPb + 60000, 120000); // technical : 12 mois fois 10 000 points de base, arrondi
 }
 
-/** Nombre de mois pour rembourser au paiement donné (null si le paiement ne couvre pas les intérêts). Plafonné à $max mois. */
+/** Number of months to pay off at the given payment (null if the payment does not cover the interest). Capped at $max months. */
 function mois_pour_rembourser(int $soldeDu, int $tauxPb, int $paiement, int $max): ?int
 {
     $n = 0;
@@ -461,7 +461,7 @@ function mois_pour_rembourser(int $soldeDu, int $tauxPb, int $paiement, int $max
 
 /* ---------------------------------------------------------------- Export */
 
-/** Cellule CSV sûre : une formule potentielle (=, +, -, @, tabulation, retour) est neutralisée par une apostrophe. */
+/** Safe CSV cell: a potential formula (=, +, -, @, tab, carriage return) is neutralized with an apostrophe. */
 function csv_cellule(string $v): string
 {
     if ($v !== '' && strpbrk($v[0], "=+-@\t\r") !== false) $v = "'" . $v;
@@ -469,9 +469,9 @@ function csv_cellule(string $v): string
 }
 
 /**
- * Appariement des virements et paiements (R-04) : deux lignes de montants opposés, sur des comptes différents,
- * à au plus $fenetre jours d'écart, et chacune le seul candidat de l'autre (même règle que jumelage_decider).
- * Entrée : lignes ['id', 'compte_id', 'jour', 'cents'] sans lien. Sortie : paires [id_a, id_b] (id_a < id_b), chaque id au plus une fois.
+ * Transfer and payment pairing (R-04): two lines with opposite amounts, on different accounts,
+ * at most $fenetre days apart, and each the only candidate of the other (same rule as jumelage_decider).
+ * Input: lines ['id', 'compte_id', 'jour', 'cents'] without a link. Output: pairs [id_a, id_b] (id_a < id_b), each id at most once.
  */
 function apparier_virements(array $lignes, int $fenetre): array
 {
@@ -492,8 +492,8 @@ function apparier_virements(array $lignes, int $fenetre): array
         $autre = $c[0];
         if ($id < $autre && count($cands[$autre]) === 1) $paires[] = [$id, $autre];
     }
-    // Lignes identiques (même compte, même jour, même montant) des deux côtés et en même nombre, sans autre candidat :
-    // elles sont interchangeables, on les apparie dans l'ordre (ex. deux versements identiques le même jour).
+    // Identical lines (same account, same day, same amount) on both sides and in equal numbers, with no other candidate:
+    // they are interchangeable, so they are paired in order (e.g. two identical payments on the same day).
     $par = []; foreach ($lignes as $l) $par[(int)$l['id']] = $l;
     $cle = fn(int $id) => $par[$id]['compte_id'] . '|' . $par[$id]['jour'] . '|' . $par[$id]['cents'];
     $groupes = [];
@@ -511,16 +511,16 @@ function apparier_virements(array $lignes, int $fenetre): array
     return $paires;
 }
 
-/** Mois restants jusqu'à une date (un mois entamé compte), au moins 1. */
+/** Months left until a date (a started month counts), at least 1. */
 function mois_restants(string $aujourdhui, string $date): int
 {
     [$y1, $m1, $d1] = array_map('intval', explode('-', $aujourdhui));
     [$y2, $m2, $d2] = array_map('intval', explode('-', $date));
-    $n = ($y2 - $y1) * 12 + ($m2 - $m1) + ($d2 > $d1 ? 1 : 0); // technique : mois par année
+    $n = ($y2 - $y1) * 12 + ($m2 - $m1) + ($d2 > $d1 ? 1 : 0); // technical: months per year
     return max(1, $n);
 }
 
-/** Objectif d'épargne (R-48) : montant par mois = (cible moins solde) divisé par les mois restants, arrondi au cent supérieur. 0 si atteint. */
+/** Savings goal (R-48): amount per month = (target minus balance) divided by months left, rounded up to the cent. 0 if reached. */
 function epargne_par_mois(int $cible, int $solde, string $aujourdhui, string $pour): int
 {
     $reste = $cible - $solde;

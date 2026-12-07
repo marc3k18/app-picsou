@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-/* Picsou : formulaires de l'administration, un formulaire par fonction, un champ par ligne (R-37). Le HTML produit est identique à l'avant. */
+/* Picsou: administration forms, one form per function, one field per line (R-37). The produced HTML is identical to before. */
 
 const ACTIONS_REGLE = ['categorie' => 'Mettre dans une catégorie', 'demander' => 'Me demander (à classer)', 'nature' => 'Changer le type',
     'externe' => 'Virement vers un compte non suivi (ne plus demander)'];
 const FREQUENCES = ['semaine' => 'chaque semaine', 'deux_semaines' => 'aux deux semaines', 'mois' => 'chaque mois',
     'trois_mois' => 'aux trois mois', 'annee' => 'chaque année'];
 
-/** Un réglage : valeur, description, aperçu de l'effet, retour à la valeur par défaut. */
+/** One setting: value, description, preview of the effect, reset to the default value. */
 function bloc_reglage(array $r): string
 {
     $v = $r['valeur'];
@@ -32,12 +32,12 @@ function bloc_reglage(array $r): string
         . '</div>';
 }
 
-/** Propriétés d'un compte (nouveau si null). */
+/** Account properties (new account if null). */
 function form_compte(?array $c): string
 {
     $montant = fn(string $k) => isset($c[$k]) ? val_montant_texte((int)$c[$k]) : '';
     $taux = isset($c['dette_taux_pb']) ? str_replace('.', ',', (string)($c['dette_taux_pb'] / 100)) : '';
-    $type = $c['type'] ?? null; // R-28 : les champs Dette, Régime et Objectif ne paraissent que pour le type qui s'en sert
+    $type = $c['type'] ?? null; // R-28: the Debt, Plan and Goal fields only appear for the account type that uses them
     return cache('id', (string)(int)($c['id'] ?? 0))
         . champ('Nom', 'nom', (string)($c['nom'] ?? ''), ['maxlength' => '80', 'required' => true])
         . champ('Institution', 'institution', (string)($c['institution'] ?? ''), ['maxlength' => '60'])
@@ -62,7 +62,7 @@ function form_compte(?array $c): string
         . '<button class="bouton">Enregistrer</button>';
 }
 
-/** Solde vu à la banque, pour vérifier le calcul (ou servir de point de départ). */
+/** Balance seen at the bank, to check the computation (or to serve as the starting point). */
 function form_solde_vu(array $c): string
 {
     return '<fieldset><legend>Solde vu à la banque</legend><p class="petit">Le solde est calculé à partir des transactions importées. '
@@ -75,7 +75,7 @@ function form_solde_vu(array $c): string
         . '<button class="bouton">Vérifier</button></fieldset>';
 }
 
-/** Nouveau relevé d'un placement. */
+/** New investment statement. */
 function form_releve(array $c): string
 {
     $montant = fn(string $lib, string $nom, bool $requis = false)
@@ -96,14 +96,14 @@ function form_releve(array $c): string
         . '<button class="bouton">Ajouter le relevé</button></fieldset>';
 }
 
-/** Catégories que donne Hunch, vues dans les transactions (R-29). */
+/** Categories supplied by Hunch, as seen in transactions (R-29). */
 function categories_hunch(): array
 {
     static $c = null;
     return $c ??= q("SELECT DISTINCT categorie_hunch FROM transactions WHERE categorie_hunch IS NOT NULL AND categorie_hunch <> '' ORDER BY categorie_hunch")->fetchAll(PDO::FETCH_COLUMN);
 }
 
-/** Règle de classement (nouvelle si null). */
+/** Classification rule (new rule if null). */
 function form_regle(?array $r): string
 {
     $montant = fn(string $k) => isset($r[$k]) ? val_montant_texte((int)$r[$k]) : '';
@@ -124,7 +124,7 @@ function form_regle(?array $r): string
         . '<button class="bouton">Enregistrer</button>';
 }
 
-/** Récurrence (nouvelle si null). */
+/** Recurrence (new recurrence if null). */
 function form_recurrence(?array $r): string
 {
     $tol = isset($r['tolerance_pb']) ? (string)intdiv((int)$r['tolerance_pb'], 100) : '';
@@ -147,10 +147,10 @@ function form_recurrence(?array $r): string
         . '<button class="bouton">Enregistrer</button>';
 }
 
-/** Une ligne de la liste des imports (Données). */
+/** One row of the imports list (Data). */
 function ligne_import(array $i): string
 {
-    $quand = substr(heure_locale($i['recu_le']), 0, 16); // technique : AAAA-MM-JJ HH:MM
+    $quand = substr(heure_locale($i['recu_le']), 0, 16); // technical : AAAA-MM-JJ HH:MM
     $annuler = form_post('/admin/import/annuler', cache('id', (string)(int)$i['id']) . '<button class="lien-bouton">Annuler cet import</button>');
     return '<li><span>' . e('Import ' . $i['id'] . ' du ' . $quand . ' : ' . $i['ajoutees'] . ' ajoutées')
         . ($i['statut'] === 'annule' ? ' <em>annulé</em>' : '') . '</span>'

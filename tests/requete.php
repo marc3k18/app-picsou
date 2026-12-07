@@ -1,6 +1,6 @@
 <?php
-// Simule une requête HTTP sur public/index.php (base d'essai), pour les tests des écrans. Lancé par tests/ecrans.php, un processus par requête.
-// Arguments : METHODE CHEMIN SESSION [corps-json-ou-formulaire] [type]
+// Simulates an HTTP request on public/index.php (test database), for the screen tests. Run by tests/ecrans.php, one process per request.
+// Arguments: METHOD PATH SESSION [json-or-form-body] [type]
 [, $m, $chemin, $sid] = $argv;
 $corps = $argv[4] ?? '';
 $type = $argv[5] ?? 'form';

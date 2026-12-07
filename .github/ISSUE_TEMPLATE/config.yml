@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/marc3k18/app-picsou/security/advisories/new
+    about: Please report security problems privately, not in a public issue.

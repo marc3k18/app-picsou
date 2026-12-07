@@ -1,23 +1,23 @@
 <?php
 declare(strict_types=1);
 /*
- * Picsou : importeur. Un seul chemin d'entrée pour les données de banque (Hunch ou export CSV converti).
- * Le contenu du fichier est une DONNÉE : aucun libellé n'est interprété comme une consigne.
- * Validation complète avant toute écriture; une seule transaction SQL; verrou; empreinte du fichier (même fichier = aucun effet);
- * contrôle du nombre et de la somme par fenêtre; rapprochement des soldes par compte; historique pour l'annulation exacte.
+ * Picsou: importer. The single entry path for bank data (Hunch, or a converted CSV export).
+ * The file content is DATA: no label is ever interpreted as an instruction.
+ * Full validation before any write; a single SQL transaction; lock; file fingerprint (same file = no effect);
+ * count and sum check per window; balance reconciliation per account; history for an exact undo.
  *
- * Format (schema 1) :
- * {"schema":1,"source":"hunch"|"csv","genere_le":"AAAA-MM-JJTHH:MM:SSZ",
- *  "comptes":[{"hunch_id":"...","solde_cents":-428585,"date_solde":"AAAA-MM-JJ","etat_connexion":"good","derniere_synchro":"..."}],
- *  "fenetres":[{"compte_hunch_id":"...","debut":"AAAA-MM-JJ","fin":"AAAA-MM-JJ","nombre_total":12,"somme_sorties_cents":51234,"somme_entrees_cents":10000}],
- *  (nombre_total : le totalCount que Hunch rend pour la recherche de la fenêtre, obligatoire. Sommes facultatives et vérifiées si présentes :
- *   le spentCents de Hunch exclut virements et paiements de carte, il ne sert donc pas ici)
- *  "transactions":[{"hunch_id":"...","compte_hunch_id":"...","date":"AAAA-MM-JJ","montant_cents":-1234,"description":"...","marchand":"...","categorie":"...","en_attente":false}]}
+ * Format (schema 1):
+ * {"schema":1,"source":"hunch"|"csv","genere_le":"YYYY-MM-DDTHH:MM:SSZ",
+ *  "comptes":[{"hunch_id":"...","solde_cents":-428585,"date_solde":"YYYY-MM-DD","etat_connexion":"good","derniere_synchro":"..."}],
+ *  "fenetres":[{"compte_hunch_id":"...","debut":"YYYY-MM-DD","fin":"YYYY-MM-DD","nombre_total":12,"somme_sorties_cents":51234,"somme_entrees_cents":10000}],
+ *  (nombre_total: the totalCount Hunch returns for the window's search, required. Sums are optional and checked when present:
+ *   Hunch's spentCents excludes transfers and card payments, so it is not used here)
+ *  "transactions":[{"hunch_id":"...","compte_hunch_id":"...","date":"YYYY-MM-DD","montant_cents":-1234,"description":"...","marchand":"...","categorie":"...","en_attente":false}]}
  */
 
 final class ImportRefuse extends RuntimeException {}
 
-/** Lit et valide un fichier. Retourne [données, empreinte]. Lance ImportRefuse avec une raison claire. */
+/** Reads and validates a file. Returns [data, fingerprint]. Throws ImportRefuse with a clear reason. */
 function import_valider(string $chemin, string $aujourdhui): array
 {
     if (!is_file($chemin)) throw new ImportRefuse('Fichier introuvable.');
@@ -26,7 +26,7 @@ function import_valider(string $chemin, string $aujourdhui): array
     $brut = (string)file_get_contents($chemin);
     $emp = hash('sha256', $brut);
     if (!mb_check_encoding($brut, 'UTF-8')) throw new ImportRefuse('Le fichier n\'est pas en UTF-8.');
-    try { $j = json_decode($brut, true, 8, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); } // technique : profondeur JSON
+    try { $j = json_decode($brut, true, 8, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); } // technical : profondeur JSON
     catch (JsonException $e) { throw new ImportRefuse('JSON invalide : ' . $e->getMessage()); }
     if (!is_array($j) || ($j['schema'] ?? null) !== 1) throw new ImportRefuse('Version de schéma inconnue (1 attendu).');
     $source = $j['source'] ?? '';
@@ -77,8 +77,8 @@ function import_valider(string $chemin, string $aujourdhui): array
         if ($a > $b) throw new ImportRefuse("Fenêtre $n à l'envers.");
         $sommes = [];
         foreach (['somme_cents', 'somme_sorties_cents', 'somme_entrees_cents'] as $k) if (array_key_exists($k, $f)) $sommes[$k] = $entier($f[$k], "fenetres[$n].$k");
-        // Les sommes sont facultatives : le spentCents de Hunch exclut les virements et les paiements de carte, il ne vaut donc pas
-        // la somme des sorties d'une fenêtre (constaté le 25 novembre). Le contrôle fort reste le nombre de lignes et le rapprochement des soldes.
+        // Sums are optional: Hunch's spentCents excludes transfers and card payments, so it is not
+        // the sum of a window's outflows. The strong checks remain the line count and the balance reconciliation.
         if ((isset($sommes['somme_sorties_cents']) && $sommes['somme_sorties_cents'] < 0) || (isset($sommes['somme_entrees_cents']) && $sommes['somme_entrees_cents'] < 0)) throw new ImportRefuse("Fenêtre $n : les sommes de sorties et d'entrées sont des valeurs positives.");
         $fenetres[] = ['compte' => $cid, 'debut' => $a, 'fin' => $b, 'nombre' => $entier($f['nombre_total'] ?? null, "fenetres[$n].nombre_total"), 'sommes' => $sommes, 'vus' => 0, 'total' => 0, 'sorties' => 0, 'entrees' => 0];
     }
@@ -87,7 +87,7 @@ function import_valider(string $chemin, string $aujourdhui): array
     foreach ($j['transactions'] as $n => $t) {
         if (!is_array($t)) throw new ImportRefuse("Transaction $n invalide.");
         $hid = $texte($t['hunch_id'] ?? null, "transactions[$n].hunch_id");
-        if ($hid === '' || strlen($hid) > 100) throw new ImportRefuse("Identifiant absent ou trop long (transactions[$n])."); // technique : colonne de 120 moins le préfixe d'annulation
+        if ($hid === '' || strlen($hid) > 100) throw new ImportRefuse("Identifiant absent ou trop long (transactions[$n])."); // technical: 120-character column minus the undo prefix
         if (isset($ids[$hid])) throw new ImportRefuse("Identifiant en double (transactions[$n]).");
         $ids[$hid] = true;
         $att = $t['en_attente'] ?? false;
@@ -114,7 +114,7 @@ function import_valider(string $chemin, string $aujourdhui): array
     return [['source' => $source, 'comptes' => $comptes, 'fenetres' => $fenetres, 'transactions' => $txs], $emp];
 }
 
-/** Horodatage ISO 8601 vers DATETIME UTC (vide si absent). */
+/** ISO 8601 timestamp to UTC DATETIME (empty if missing). */
 function horodatage_utc(string $v): string
 {
     if ($v === '') return '';
@@ -122,7 +122,7 @@ function horodatage_utc(string $v): string
     return (new DateTimeImmutable($v))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 }
 
-/** Nature par défaut d'une ligne de banque (avant les règles). Le libellé n'est qu'une donnée de classement. */
+/** Default nature of a bank line (before rules). The label is only classification data. */
 function nature_defaut(array $x, string $typeCompte): string
 {
     $c = mb_strtolower($x['categorie']);
@@ -130,13 +130,13 @@ function nature_defaut(array $x, string $typeCompte): string
     if (str_contains($c, 'transfer')) return 'virement';
     if ($x['cents'] < 0) return 'depense';
     if (str_contains($c, 'income')) return 'revenu';
-    // Un dépôt inconnu dans un compte chèques ou épargne peut être un revenu : on le propose comme tel, à confirmer (R-09).
-    // Sur une carte de crédit, une entrée est un remboursement d'achat.
+    // An unknown deposit into a chequing or savings account may be income: it is proposed as such, to be confirmed (R-09).
+    // On a credit card, an inflow is a purchase refund.
     if (in_array($typeCompte, ['cheque', 'epargne'], true)) return 'revenu';
     return 'remboursement';
 }
 
-/** Repli sur la catégorie Hunch permis ? Jamais pour un dépôt inconnu d'un compte chèques ou épargne : seule une règle de marchand le classe (R-09). */
+/** Fallback to the Hunch category allowed? Never for an unknown deposit into a chequing or savings account: only a merchant rule classifies it (R-09). */
 function repli_hunch_permis(array $x, string $typeCompte): bool
 {
     $c = mb_strtolower($x['categorie']);
@@ -144,7 +144,7 @@ function repli_hunch_permis(array $x, string $typeCompte): bool
     return !in_array($typeCompte, ['cheque', 'epargne'], true);
 }
 
-/** Règles de classement par priorité. Retourne [nature, categorie_id|null, demander]. */
+/** Classification rules by priority. Returns [nature, categorie_id|null, demander]. */
 function classer(string $marchand, int $cents, ?int $compte, string $nature, ?array $regles = null, string $categorieHunch = ''): array
 {
     static $cache = null;
@@ -154,7 +154,7 @@ function classer(string $marchand, int $cents, ?int $compte, string $nature, ?ar
     foreach ($regles as $r) {
         if ($r['marchand_contient'] !== '' && !str_contains($m, marchand_norme($r['marchand_contient']))) continue;
         if (($r['categorie_hunch'] ?? null) !== null && mb_strtolower($r['categorie_hunch']) !== mb_strtolower($categorieHunch)) continue;
-        if ($r['marchand_contient'] === '' && ($r['categorie_hunch'] ?? null) === null) continue; // une règle sans critère ne classe rien
+        if ($r['marchand_contient'] === '' && ($r['categorie_hunch'] ?? null) === null) continue; // a rule without criteria classifies nothing
         $a = abs($cents);
         if ($r['montant_min_cents'] !== null && $a < (int)$r['montant_min_cents']) continue;
         if ($r['montant_max_cents'] !== null && $a > (int)$r['montant_max_cents']) continue;
@@ -172,7 +172,7 @@ function hist(int $import, string $table, int $id, string $action, ?array $avant
         [$import, $table, $id, $action, $avant === null ? null : json_encode($avant, JSON_UNESCAPED_UNICODE), maintenant_utc()]);
 }
 
-/** Importe un fichier validé. Retourne le rapport. Même fichier déjà importé : aucun effet. */
+/** Imports a validated file. Returns the report. Same file already imported: no effect. */
 function importer(string $chemin, string $aujourdhui): array
 {
     $verrou = (int)q("SELECT GET_LOCK('picsou_import', 0)")->fetchColumn();
@@ -189,7 +189,7 @@ function importer(string $chemin, string $aujourdhui): array
         try {
             return transaction(fn() => importer_dans_transaction($d, $emp));
         } catch (ImportRefuse $e) {
-            // Refus décidé pendant l'import (garde-fou) : tout a été annulé, on note seulement le refus.
+            // Refusal decided during the import (safeguard): everything was rolled back, only the refusal is recorded.
             q('INSERT INTO imports_refuses (le, empreinte, raison) VALUES (?, ?, ?)', [maintenant_utc(), $emp, mb_substr($e->getMessage(), 0, 500)]);
             throw $e;
         }
@@ -230,10 +230,10 @@ function importer_dans_transaction(array $d, string $emp): array
             }
             continue;
         }
-        // Nouvel identifiant : doublon probable si la même empreinte existe déjà sous un autre id (reconnexion de banque).
+        // New id: likely duplicate if the same fingerprint already exists under another id (bank reconnection).
         $double = q("SELECT id FROM transactions WHERE empreinte = ? AND source <> 'manuelle' AND etat_banque <> 'disparue' AND etat_vie <> 'quarantaine' LIMIT 1", [$empr])->fetchColumn();
         if ($double) {
-            // La ligne d'origine reste celle qui compte : elle est considérée comme revue (pas « disparue »).
+            // The original line remains the one that counts: it is considered reviewed (not "disappeared").
             hist($imp, 'transactions', (int)$double, 'modif', ['vu_import_id' => q('SELECT vu_import_id FROM transactions WHERE id = ?', [$double])->fetchColumn()]);
             q('UPDATE transactions SET vu_import_id = ? WHERE id = ?', [$imp, $double]);
         }
@@ -247,7 +247,7 @@ function importer_dans_transaction(array $d, string $emp): array
         hist($imp, 'transactions', (int)db()->lastInsertId(), 'ajout', null);
         $double ? $r['quarantaine']++ : $r['ajoutees']++;
     }
-    // Disparues : relues dans une fenêtre, absentes du fichier. Jamais effacées.
+    // Disappeared: re-read within a window, missing from the file. Never deleted.
     $connues = 0; $aDisparaitre = 0;
     foreach ($d['fenetres'] as $f) {
         $connues += (int)q("SELECT COUNT(*) FROM transactions WHERE compte_id = ? AND source <> 'manuelle' AND date_tx BETWEEN ? AND ? AND etat_banque <> 'disparue'
@@ -255,8 +255,8 @@ function importer_dans_transaction(array $d, string $emp): array
         $aDisparaitre += (int)q("SELECT COUNT(*) FROM transactions WHERE compte_id = ? AND source <> 'manuelle' AND date_tx BETWEEN ? AND ? AND etat_banque <> 'disparue'
                                  AND (vu_import_id IS NULL OR vu_import_id <> ?)", [$f['compte'], $f['debut'], $f['fin'], $imp])->fetchColumn();
     }
-    // Garde-fou (R-02) : un fichier qui ferait disparaître une grande part de l'historique connu est refusé (la transaction SQL annule tout).
-    if ($connues > 0 && $aDisparaitre * 100 > $connues * reglage('import_disparues_max_pct')) { // technique : pourcentage
+    // Safeguard (R-02): a file that would make a large share of the known history disappear is refused (the SQL transaction rolls everything back).
+    if ($connues > 0 && $aDisparaitre * 100 > $connues * reglage('import_disparues_max_pct')) { // technical : pourcentage
         throw new ImportRefuse("Trop de lignes disparaîtraient ($aDisparaitre sur $connues) : import refusé, rien n'a été écrit.");
     }
     foreach ($d['fenetres'] as $f) {
@@ -268,13 +268,13 @@ function importer_dans_transaction(array $d, string $emp): array
             $r['disparues']++;
         }
     }
-    // Rapprochement des soldes, compte par compte.
+    // Balance reconciliation, account by account.
     $avecAttente = reglage('solde_inclut_en_attente');
     foreach ($d['comptes'] as $cid => $c) {
         $cpt = q('SELECT * FROM comptes WHERE id = ?', [$cid])->fetch();
         $depart = $cpt['ancre_date'] === null;
         if ($depart) {
-            // Point de départ : l'ancre est le solde rapporté moins les transactions du fichier pour ce compte.
+            // Starting point: the anchor is the reported balance minus this file's transactions for the account.
             $somme = 0;
             foreach ($d['transactions'] as $x) if ($x['compte'] === $cid && (!$x['en_attente'] || $avecAttente)) $somme += $x['cents'];
             $debutC = min(array_column(array_filter($d['fenetres'], fn($f) => $f['compte'] === $cid), 'debut') ?: [$c['date']]);
@@ -301,7 +301,7 @@ function importer_dans_transaction(array $d, string $emp): array
     return ['import_id' => $imp] + $r;
 }
 
-/** Annule un import : remet exactement l'état d'avant (lignes ajoutées neutralisées, modifications restaurées, jumelages défaits). */
+/** Undoes an import: restores the exact previous state (added lines neutralized, changes restored, matches undone). */
 function annuler_import(int $imp): array
 {
     return transaction(function () use ($imp) {
@@ -335,7 +335,7 @@ function annuler_import(int $imp): array
     });
 }
 
-/* ---------------------------------------------------------------- Jumelage */
+/* ---------------------------------------------------------------- Matching */
 
 function saisies_libres(): array
 {
@@ -376,7 +376,7 @@ function preparer_jumelage(): array
     return [$saisies, $imp, $p];
 }
 
-/** Jumelages automatiques après un import (conditions strictes). */
+/** Automatic matches after an import (strict conditions). */
 function jumeler_auto(int $imp): int
 {
     if (!reglage('jumelage_auto')) return 0;
@@ -387,7 +387,7 @@ function jumeler_auto(int $imp): int
     return count($dec['auto']);
 }
 
-/** Propositions à montrer dans Saisie (une à une et par groupes). */
+/** Proposals to show on the Entry page (one by one and in groups). */
 function propositions_jumelage(): array
 {
     [$s, $i, $p] = preparer_jumelage();
@@ -400,8 +400,8 @@ function propositions_jumelage(): array
 }
 
 /**
- * Jumelle une ou plusieurs saisies à une ligne importée. La ligne importée fait foi pour le montant, la date bancaire et le compte;
- * les saisies sont absorbées (hors des sommes) et donnent leur catégorie, leur note et leur date d'achat. Plusieurs saisies = ventilation.
+ * Matches one or more manual entries to an imported line. The imported line is authoritative for the amount, the bank date and the account;
+ * the entries are absorbed (out of the sums) and contribute their category, note and purchase date. Several entries = split.
  */
 function jumeler(array $saisieIds, int $importeeId, bool $auto): void
 {
@@ -442,7 +442,7 @@ function jumeler(array $saisieIds, int $importeeId, bool $auto): void
     journaliser($auto ? 'jumelage auto' : 'jumelage', "transaction $importeeId", null, ['saisies' => $saisieIds]);
 }
 
-/** Défait un jumelage (et ceux du même groupe) : état exact d'avant, et le refus est retenu. */
+/** Undoes a match (and those of the same group): exact previous state, and the refusal is remembered. */
 function defaire_jumelage(int $jid, bool $retenirRefus = false): void
 {
     $j = q('SELECT * FROM jumelages WHERE id = ? AND annule_le IS NULL', [$jid])->fetch();
@@ -461,9 +461,9 @@ function defaire_jumelage(int $jid, bool $retenirRefus = false): void
     journaliser('jumelage défait', 'transaction ' . $j['importee_id'], null, null);
 }
 
-/* ---------------------------------------------------------------- Virements et paiements entre comptes (R-04) */
+/* ---------------------------------------------------------------- Transfers and payments between accounts (R-04) */
 
-/** Une règle « compte non suivi » couvre ce marchand : Marc a déjà tranché, on ne demande plus. */
+/** An "untracked account" rule covers this merchant: the user already decided, do not ask again. */
 function mouvement_externe(string $marchand, array $regles): bool
 {
     $m = marchand_norme($marchand);
@@ -474,10 +474,10 @@ function mouvement_externe(string $marchand, array $regles): bool
 }
 
 /**
- * Apparie les jambes de virement et de paiement (lien_virement_id, chacune vers l'autre), puis passe à « à classer »
- * les mouvements restés seuls plus vieux que la fenêtre (leur contrepartie ne viendra plus) : ils vont dans « Mouvements à confirmer ».
- * Avec un import : l'état d'avant est noté par hist() (annulation exacte). Sans import (bin/apparier.php) : journal seulement.
- * $ecrire = false : compte seulement (essai).
+ * Pairs transfer and payment legs (lien_virement_id, each pointing to the other), then moves to "to classify"
+ * the movements left alone and older than the window (their counterpart will not come): they go to "Movements to confirm".
+ * With an import: the previous state is recorded by hist() (exact undo). Without an import (bin/apparier.php): log only.
+ * $ecrire = false: count only (dry run).
  */
 function apparier_mouvements(?int $imp, string $aujourdhui, bool $ecrire = true): array
 {

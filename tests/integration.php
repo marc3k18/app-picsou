@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Tests d'intégration sur la base picsou_essai (recréée par bin/verifier.sh avant chaque passage). Inclus par tests/run.php, en root.
+// Integration tests on the picsou_essai database (recreated by bin/essais.sh before each run). Included by tests/run.php, as root.
 putenv('PICSOU_ENV=' . __DIR__ . '/essai.env');
 require_once __DIR__ . '/../src/bootstrap.php';
 require_once __DIR__ . '/../src/donnees.php';
@@ -15,7 +15,7 @@ aujourdhui('2026-12-14');
 $x = fn(string $sql, array $a = []) => q($sql, $a)->fetchColumn();
 q("INSERT INTO usager (id, nom, cree_le) VALUES (1, 'Essai', UTC_TIMESTAMP())");
 q("INSERT INTO comptes (id, nom, type, hunch_id, inclus_disponible) VALUES (1, 'Chèque', 'cheque', 'A', 1), (2, 'Visa', 'carte', 'V', 0), (3, 'Épargne', 'epargne', 'E', 0)");
-q("DELETE FROM categories"); // les migrations ajoutent des catégories de départ; les tests posent les leurs
+q("DELETE FROM categories"); // migrations add starter categories; the tests set up their own
 q("INSERT INTO categories (id, nom, groupe) VALUES (1, 'Épicerie', 'enveloppe'), (2, 'Essence', 'enveloppe'), (3, 'Restaurants', 'enveloppe'), (4, 'Paye', 'revenu'), (5, 'Logement', 'fixe')");
 q("INSERT INTO enveloppes (categorie_id, periode, report) VALUES (1, 'mois', 1), (2, 'mois', 1), (3, 'mois', 1)");
 q("INSERT INTO budget (categorie_id, periode, montant_cents) VALUES (1, '2026-11', 30000), (2, '2026-11', 10000), (3, '2026-11', 25000)");
@@ -41,7 +41,7 @@ $compteTx = fn() => (int)q('SELECT COUNT(*) FROM transactions')->fetchColumn();
 $soldeOk = fn(int $c) => (bool)q('SELECT concilie FROM soldes WHERE compte_id = ? AND annule = 0 ORDER BY id DESC LIMIT 1', [$c])->fetchColumn();
 $depense = fn(int $cat) => depense_de($cat, '2026-12-01', '2026-12-31');
 
-// 1. Premier import : historique, solde de départ rapproché à 0,00 $
+// 1. First import: history, starting balance reconciled at 0,00 $
 $t1 = [tx('a1', 'A', '2026-12-01', 221144, 'PAYROLL ACME', false, 'Income'), tx('a2', 'A', '2026-12-02', -32450, 'HABITATIONS EXEMPLE'),
        tx('v1', 'V', '2026-12-03', -8000, 'WALMART #123'), tx('a3', 'A', '2026-12-05', -10000, 'CREDIT CARD/LOC PAY.', false, 'Card Payment'),
        tx('v2', 'V', '2026-12-05', 10000, 'PAYMENT THANK YOU', false, 'Card Payment'), tx('a4', 'A', '2026-12-06', -50000, 'MB-TRANSFER', false, 'Transfers'),
@@ -63,12 +63,12 @@ $lien = fn(string $h) => (int)$x('SELECT lien_virement_id FROM transactions WHER
 ok('R-04 : paiement de carte apparié, chaque jambe pointe vers l\'autre', $lien('a3') === $idH('v2') && $lien('v2') === $idH('a3'));
 ok('R-04 : virement vers l\'épargne apparié', $lien('a4') === $idH('e1') && $lien('e1') === $idH('a4') && ($r1['virements_apparies'] ?? 0) === 2);
 
-// 2. Même fichier deux fois : aucun effet
+// 2. Same file twice: no effect
 $avant = $compteTx();
 $r2 = importer($f1, '2026-12-14');
 ok('même fichier : aucun effet', isset($r2['deja']) && $compteTx() === $avant);
 
-// 3. Fichiers invalides : aucune écriture
+// 3. Invalid files: no write
 $avantImports = (int)$x('SELECT COUNT(*) FROM imports');
 $inval = [
     'compte inconnu' => lot([tx('z1', 'Z', '2026-12-10', -100, 'X')], [], [['Z', '2026-12-10', '2026-12-10']]),
@@ -86,7 +86,7 @@ foreach ($inval as $nom => $d) {
 }
 ok('fichiers invalides : aucune écriture', $compteTx() === $avant && (int)$x('SELECT COUNT(*) FROM imports') === $avantImports);
 
-// 4. Deux imports en même temps : le second est refusé
+// 4. Two imports at the same time: the second is refused
 $autre = new PDO('mysql:unix_socket=/run/mysqld/mysqld.sock;dbname=picsou_essai', 'root', '');
 $autre->query("SELECT GET_LOCK('picsou_import', 0)");
 $refuse = false;
@@ -95,7 +95,7 @@ ok('deux imports en même temps : refusé', $refuse);
 $autre->query("SELECT RELEASE_LOCK('picsou_import')");
 $autre = null;
 
-// 5. Fenêtre qui chevauche, en attente devenue comptée avec un autre id, montant et date, ligne disparue
+// 5. Overlapping window, pending line now counted under another id, amount and date, disappeared line
 $t2 = array_values(array_filter($t1, fn($t) => $t['hunch_id'] !== 'v4'));
 $t2[] = tx('v4b', 'V', '2026-12-09', -1800, 'COUCHE TARD');
 $t2[] = tx('a5', 'A', '2026-12-12', -4000, 'WALMART #123');
@@ -105,7 +105,7 @@ ok('ligne disparue marquée, jamais effacée', $x("SELECT etat_banque FROM trans
 ok('en attente devenue comptée : une seule compte', (int)$x("SELECT COUNT(*) FROM lignes_comptees WHERE marchand = 'COUCHE TARD'") === 1);
 ok('rapprochement à 0,00 $ sur tous les comptes', $soldeOk(1) && $soldeOk(2) && $soldeOk(3));
 
-// 6. Reconnexion : mêmes transactions sous de nouveaux ids : zéro doublon compté
+// 6. Reconnection: same transactions under new ids: zero duplicates counted
 $avantDep = $depense(1);
 $t3 = array_map(fn($t) => ['hunch_id' => 'r-' . $t['hunch_id']] + $t, $t2);
 $r6 = importer(fichier(lot($t3, ['A' => 296000, 'V' => -101800, 'E' => 500000], [['A', '2026-12-01', '2026-12-14'], ['V', '2026-12-01', '2026-12-14'], ['E', '2026-12-01', '2026-12-14']])), '2026-12-14');
@@ -113,7 +113,7 @@ ok('reconnexion : doublons en quarantaine', $r6['quarantaine'] === count($t3) &&
 ok('reconnexion : zéro doublon compté', $depense(1) === $avantDep && $r6['disparues'] === 0);
 ok('reconnexion : comptes toujours conciliés', $soldeOk(1) && $soldeOk(2));
 
-// 7. Annuler un import remet l'état d'avant, puis le refaire
+// 7. Undoing an import restores the previous state, then redo it
 $etat = fn() => q("SELECT GROUP_CONCAT(CONCAT(id, ':', etat_vie, ':', etat_banque, ':', montant_cents) ORDER BY id) FROM transactions WHERE hunch_id NOT LIKE 'annule:%' OR hunch_id IS NULL")->fetchColumn();
 $avantAnnul = $etat();
 annuler_import($r6['import_id']);
@@ -123,7 +123,7 @@ ok('annuler : état identique à celui d\'avant les deux imports', $instantane()
 $r7 = importer($f2, '2026-12-14');
 ok('refaire l\'import annulé', ($r7['ajoutees'] ?? -1) === 2 && $soldeOk(1) && $soldeOk(2));
 
-// R-04 : un virement seul plus vieux que la fenêtre va dans « Mouvements à confirmer », un récent attend sa contrepartie; annuler remet tout
+// R-04: a lone transfer older than the window goes to "Mouvements à confirmer", a recent one waits for its counterpart; undo restores everything
 $liens = fn() => q("SELECT GROUP_CONCAT(CONCAT(id, ':', COALESCE(lien_virement_id, '-'), ':', etat_classement) ORDER BY id) FROM transactions WHERE nature IN ('virement','paiement_carte')")->fetchColumn();
 $liensHorsAnnules = fn() => q("SELECT GROUP_CONCAT(CONCAT(id, ':', COALESCE(lien_virement_id, '-'), ':', etat_classement) ORDER BY id) FROM transactions WHERE nature IN ('virement','paiement_carte') AND (hunch_id IS NULL OR hunch_id NOT LIKE 'annule:%')")->fetchColumn();
 ok('R-04 : liens d\'origine intacts après annulations et reprise', $lien('a3') === $idH('v2') && $lien('a4') === $idH('e1'));
@@ -141,7 +141,7 @@ $r8 = importer($f4, '2026-12-14');
 ok('R-04 : refaire l\'import, même résultat', $cl('a8') === 'a_classer' && $cl('a9') === 'classee' && $lien('a3') === $idH('v2'));
 ok('R-04 : soldes inchangés par l\'appariement', $soldeOk(1) && $soldeOk(2) && $soldeOk(3));
 
-// R-02 : garde-fou. Un fichier où presque toute la carte V a disparu est refusé en entier, rien n'est écrit.
+// R-02: safeguard. A file where almost all of card V disappeared is refused entirely, nothing is written.
 $avantGF = $etat(); $nImports = (int)$x('SELECT COUNT(*) FROM imports'); $nRefus = (int)$x('SELECT COUNT(*) FROM imports_refuses');
 $tGF = array_values(array_filter($t2, fn($t) => $t['compte_hunch_id'] !== 'V'));
 $refuse = false;
@@ -150,7 +150,7 @@ catch (ImportRefuse $e) { $refuse = str_contains($e->getMessage(), 'Trop de lign
 ok('R-02 : trop de disparues, import refusé', $refuse);
 ok('R-02 : rien d\'écrit (transactions, imports), refus noté', $etat() === $avantGF && (int)$x('SELECT COUNT(*) FROM imports') === $nImports && (int)$x('SELECT COUNT(*) FROM imports_refuses') === $nRefus + 1);
 
-// 8. Jumelage : saisie de 40 $ (compte non précisé) et l'achat Walmart de 40 $ importé
+// 8. Matching: entry of $40 (account unspecified) and the imported $40 Walmart purchase
 aujourdhui('2026-12-14');
 q("INSERT INTO transactions (mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES ('carte', '2026-12-12', -4000, 'Walmart', 'depense', 1, 'manuelle', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
 $sid = (int)db()->lastInsertId();
@@ -165,18 +165,18 @@ transaction(fn() => jumeler_auto(0));
 ok('le refus est retenu', $x('SELECT etat_vie FROM transactions WHERE id = ?', [$sid]) === 'active');
 q("UPDATE transactions SET etat_vie = 'ignoree' WHERE id = ?", [$sid]);
 
-// 9. Comptant jamais jumelé
+// 9. Cash is never matched
 q("INSERT INTO transactions (mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES ('comptant', '2026-12-07', -6000, 'Dépanneur', 'depense', 2, 'manuelle', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
 $cid = (int)db()->lastInsertId();
 transaction(fn() => jumeler_auto(0));
 ok('comptant jamais jumelé', $x('SELECT etat_vie FROM transactions WHERE id = ?', [$cid]) === 'active');
 q("UPDATE transactions SET etat_vie = 'ignoree' WHERE id = ?", [$cid]);
 
-// 10. Ventilation : 45 $ et 15 $ saisis, 60 $ importé : 60 $ comptés
+// 10. Split: $45 and $15 entered, $60 imported: $60 counted
 q("INSERT INTO transactions (mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES
    ('carte', '2026-12-07', -4500, 'Petro', 'depense', 2, 'manuelle', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP()),
    ('carte', '2026-12-07', -1500, 'Petro', 'depense', 3, 'manuelle', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
-$s1 = (int)db()->lastInsertId(); $s2 = $s1 + 1; // insertion multiple : premier id
+$s1 = (int)db()->lastInsertId(); $s2 = $s1 + 1; // multi-row insert: first id
 $props = propositions_jumelage();
 $groupe = array_values(array_filter($props, fn($p) => $p['raison'] === 'groupe'));
 ok('groupe 45 $ + 15 $ proposé', count($groupe) >= 1 && $groupe[0]['saisies'] === [$s1, $s2]);
@@ -184,7 +184,7 @@ transaction(fn() => jumeler([$s1, $s2], (int)$groupe[0]['importee'], false));
 ok('60 $ comptés (45 essence, 15 restaurants)', $depense(2) === 4500 && $depense(3) === 1500);
 ok('somme des parts = montant', (int)$x('SELECT SUM(montant_cents) FROM ventilations WHERE transaction_id = ?', [$groupe[0]['importee']]) === -6000);
 
-// 11. Enveloppe recalculée et Remplir une seule fois par revenu
+// 11. Envelope recomputed, and Fill only once per income
 $env = etat_enveloppe_complet(['id' => 2, 'nom' => 'Essence', 'periode' => 'mois', 'report' => 1], '2026-12-14');
 ok('Essence : disponible = budget + report', $env['disponible'] === 10000 + 10000 && $env['reste'] === 20000 - 4500);
 $paye = (int)$x("SELECT id FROM transactions WHERE hunch_id = 'a1'");
@@ -193,14 +193,14 @@ $deux = false;
 try { q('INSERT INTO remplissages (transaction_id, periode, cree_le) VALUES (?, ?, UTC_TIMESTAMP())', [$paye, '2026-12']); } catch (PDOException) { $deux = true; }
 ok('paye réimportée : pas de second remplissage', $deux);
 
-// 11 bis. Marchand contenant du HTML : affiché en texte
+// 11 bis. Merchant containing HTML: displayed as text
 require_once __DIR__ . '/../src/vues.php';
 $html = ligne_tx(['id' => 1, 'date_tx' => '2026-12-01', 'date_achat' => null, 'marchand' => '<script>alert(1)</script>', 'marchand_brut' => '', 'etat_banque' => 'comptee',
     'etat_vie' => 'active', 'etat_classement' => 'classee', 'nature' => 'depense', 'a_revoir' => 0, 'mode' => 'banque', 'ventilee' => 0, 'cat' => '<b>x</b>', 'compte' => null, 'montant_cents' => -100]);
 ok('marchand HTML échappé dans les listes', !str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;') && !str_contains($html, '<b>'));
 ok('CSV : marchand avec formule neutralisé', str_starts_with(csv_cellule('=cmd|x'), '"\'='));
 
-// 12. Restauration d'un dump dans une base d'essai : même disponible
+// 12. Restoring a dump into a test database: same available amount
 $acc = accueil('2026-12-14');
 ok('accueil calculé', is_int($acc['disponible']));
 ok('aucune entrée attendue : signalé', in_array('aucune entrée d\'argent attendue (Administration, Récurrences)', $acc['doutes'], true));
@@ -217,7 +217,7 @@ if ($rc === 0) {
     db($principal);
 } else { ok('restauration : dump rejoué', false); }
 
-// Jeton Cloudflare Access (remarque 11) : signature, audience, émetteur, expiration, courriel
+// Cloudflare Access token: signature, audience, issuer, expiry, email
 $cle = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 $pub = openssl_pkey_get_details($cle)['key'];
 $jwt = function (array $c, string $alg = 'RS256', string $kid = 'k1') use ($cle): string {
@@ -237,7 +237,7 @@ $autreCle = openssl_pkey_get_details(openssl_pkey_new(['private_key_bits' => 204
 ok('Access : signature d\'une autre clé refusée', !jwt_access_valide($jwt($bon), $t0, ['k1' => $autreCle]));
 ok('Access : kid inconnu refusé', !jwt_access_valide($jwt($bon, 'RS256', 'k9'), $t0, ['k1' => $pub]));
 
-// Solde calculé et solde vu à la banque (sans solde fourni par l'import)
+// Computed balance and balance seen at the bank (without a balance supplied by the import)
 q("INSERT INTO comptes (id, nom, type, hunch_id, inclus_disponible) VALUES (90, 'Sans solde', 'cheque', 'Z', 0)");
 q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand_brut, marchand, nature, source, hunch_id, etat_banque, etat_classement, etat_vie, cree_le, modifie_le) VALUES
    (90, 'banque', '2026-12-01', -1000, 'X', 'X', 'depense', 'csv', 'z1', 'comptee', 'classee', 'active', UTC_TIMESTAMP(), UTC_TIMESTAMP()),
@@ -255,7 +255,7 @@ ok('Solde vu : écart signalé', !$r['concilie'] && $r['ecart'] === -500 && !$s9
 $r = enregistrer_solde_vu(90, 11500, '2026-12-10');
 ok('Solde vu : concilié quand le calcul et la banque concordent', $r['concilie'] && $s90()['concilie']);
 
-// Placements et valeur nette
+// Investments and net worth
 q("INSERT INTO comptes (id, nom, type, inclus_disponible) VALUES (91, 'REER essai', 'placement', 0)");
 $epAvant = accueil('2026-12-14')['epargne'];
 enregistrer_solde_vu(91, 100000, '2026-09-30');
@@ -264,7 +264,7 @@ ok('Placement : compté dans la valeur nette', in_array(91, array_map(fn($c) => 
 ok('Placement : jamais dans l\'épargne de l\'accueil', accueil('2026-12-14')['epargne'] === $epAvant);
 ok('Valeur nette : actifs moins dettes', $vn['nette'] === $vn['total_actifs'] - $vn['total_passifs']);
 
-// Relevés de placement
+// Investment statements
 releve_enregistrer(91, ['date_debut' => '2026-10-01', 'date_fin' => '2026-12-01', 'valeur_debut' => 100000, 'cotisations' => 20000, 'retraits' => 0, 'valeur_fin' => 125000, 'cout' => 110000,
     'taux' => [['periode' => '12 derniers mois', 'pc' => 850, 'methode' => 'essai']], 'source' => 'essai']);
 $pl = placements_donnees()[91];
@@ -275,7 +275,7 @@ ok('Relevé : refusé sur un compte qui n\'est pas un placement', lance(fn() => 
 releve_enregistrer(91, ['date_fin' => '2026-12-01', 'valeur_fin' => 126000]);
 ok('Relevé : même date remplace', (int)$x('SELECT COUNT(*) FROM releves_placement WHERE compte_id = 91') === 1 && placements_donnees()[91]['valeur'] === 126000);
 
-// Classement : remboursement et repli sur la catégorie Hunch
+// Classification: refund and fallback to the Hunch category
 ok('Nature : montant positif hors revenu sur une carte = remboursement (R-09 : sur un compte chèques, revenu proposé)', nature_defaut(['cents' => 2000, 'categorie' => 'Shopping'], 'carte') === 'remboursement' && nature_defaut(['cents' => 2000, 'categorie' => 'Shopping'], 'cheque') === 'revenu');
 ok('Nature : revenu seulement si Hunch dit Income', nature_defaut(['cents' => 2000, 'categorie' => 'Income'], 'cheque') === 'revenu');
 $rg = [['marchand_contient' => 'WALMART', 'categorie_hunch' => null, 'montant_min_cents' => null, 'montant_max_cents' => null, 'compte_id' => null, 'action' => 'categorie', 'categorie_id' => 1, 'nature' => null],
@@ -283,7 +283,7 @@ $rg = [['marchand_contient' => 'WALMART', 'categorie_hunch' => null, 'montant_mi
 ok('Classement : la règle de marchand passe avant la catégorie Hunch', classer('Walmart', -100, 1, 'depense', $rg, 'Dining')[1] === 1);
 ok('Classement : repli sur la catégorie Hunch', classer('Uber Eats', -100, 1, 'depense', $rg, 'Dining')[1] === 2);
 ok('Classement : rien sans correspondance', classer('Inconnu', -100, 1, 'depense', $rg, 'Autre')[1] === null);
-// R-09 : un dépôt inconnu dans un compte chèques devient un revenu à classer; sur une carte, un remboursement classé par Hunch
+// R-09: an unknown deposit into a chequing account becomes income to classify; on a card, a refund classified by Hunch
 $rg9 = [['marchand_contient' => '', 'categorie_hunch' => 'Shopping', 'montant_min_cents' => null, 'montant_max_cents' => null, 'compte_id' => null, 'action' => 'categorie', 'categorie_id' => 22, 'nature' => null]];
 $x9 = ['cents' => 10000, 'categorie' => 'Shopping'];
 $n9 = nature_defaut($x9, 'cheque'); $c9 = classer('Boutique X', 10000, 1, $n9, $rg9, repli_hunch_permis($x9, 'cheque') ? 'Shopping' : '');
@@ -292,7 +292,7 @@ $n9 = nature_defaut($x9, 'carte'); $c9 = classer('Boutique X', 10000, 2, $n9, $r
 ok('R-09 : la même sur une carte : remboursement classé Magasinage', $n9 === 'remboursement' && $c9[1] === 22);
 ok('R-09 : un dépôt « Income » reste un revenu', nature_defaut(['cents' => 10000, 'categorie' => 'Income'], 'cheque') === 'revenu' && repli_hunch_permis(['cents' => 10000, 'categorie' => 'Income'], 'cheque'));
 
-// R-03 : un versement vers un prêt suivi compte dans « Sorti »; un paiement de carte non; Sankey équilibré
+// R-03: a payment to a tracked loan counts in "Sorti"; a card payment does not; balanced Sankey
 q("INSERT INTO comptes (id, nom, type, hunch_id, inclus_disponible) VALUES (40, 'Prêt LN2', 'pret', 'P', 0)");
 $ins = function (int $c, string $j, int $m, string $mar, string $nat) { q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, nature, source, etat_classement, cree_le, modifie_le) VALUES (?, 'banque', ?, ?, ?, ?, 'csv', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$c, $j, $m, $mar, $nat]); return (int)db()->lastInsertId(); };
 $pa = $ins(1, '2026-06-12', -82780, 'Transfer /To LN 02', 'virement'); $pb = $ins(40, '2026-06-12', 82780, 'Automatic Payment', 'virement');
@@ -309,7 +309,7 @@ ok('R-03 : tendances cohérentes avec le Flux', in_array(['m' => '2026-06', 'cat
 q('DELETE FROM transactions WHERE id IN (?, ?, ?, ?, ?)', [$pa, $pb, $ca, $cb, $rv]);
 q('DELETE FROM comptes WHERE id = 40');
 
-// R-14 : une catégorie sortie du groupe « enveloppe » n'est plus une enveloppe; elle revient avec son budget
+// R-14: a category moved out of the "enveloppe" group is no longer an envelope; it comes back with its budget
 $noms = fn(array $l) => array_column($l, 'nom');
 $budEss = budget_de(2, periode_mois(aujourdhui()));
 q("UPDATE categories SET groupe = 'variable' WHERE id = 2");
@@ -317,7 +317,7 @@ ok('R-14 : Essence passée en « variable » : plus dans les enveloppes ni dans 
 q("UPDATE categories SET groupe = 'enveloppe' WHERE id = 2");
 ok('R-14 : remise en enveloppe, elle revient avec son budget', in_array('Essence', $noms(enveloppes_liste()), true) && budget_de(2, periode_mois(aujourdhui())) === $budEss && $budEss > 0);
 
-// R-32 : comptant retiré contre comptant saisi (un retrait au guichet, un virement Interac qui n'en est pas un)
+// R-32: cash withdrawn versus cash entered (an ATM withdrawal, an Interac transfer that is not one)
 $insC = fn(string $j, int $m, string $mar, string $src, string $mode, string $nat) => q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, marchand_brut, nature, source, etat_classement, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())",
     [$src === 'manuelle' ? null : 1, $mode, $j, $m, $mar, $mar, $nat, $src]);
 $insC('2026-05-03', -32000, 'ABM Withdrawal', 'csv', 'banque', 'virement');
@@ -328,7 +328,7 @@ $sqlRet = -(int)$x("SELECT SUM(montant_cents) FROM transactions WHERE date_tx BE
 ok('R-32 : retirés = somme SQL des retraits du mois, saisis, sans explication', $cm['retire'] === 32000 && $cm['retire'] === $sqlRet && $cm['saisi'] === 18500 && $cm['sans_explication'] === 13500);
 q("DELETE FROM transactions WHERE date_tx BETWEEN '2026-05-03' AND '2026-05-05'");
 
-// R-33 : sous-total hors régimes enregistrés, total inchangé
+// R-33: subtotal excluding registered plans, total unchanged
 q("INSERT INTO comptes (id, nom, type, inclus_disponible, suivi) VALUES (41, 'REER essai', 'placement', 0, 1)");
 $vn0 = valeur_nette();
 q("INSERT INTO soldes (compte_id, rapporte_le, date_solde, solde_cents, attendu_cents, ecart_cents, concilie, depart) VALUES (41, UTC_TIMESTAMP(), '2026-12-01', 1000000, 1000000, 0, 1, 0)");
@@ -336,19 +336,19 @@ $vn = valeur_nette();
 ok('R-33 : le total compte le placement, le sous-total l\'enlève', $vn['nette'] === $vn0['nette'] + 1000000 && $vn['hors_placements'] === $vn['nette'] - $vn['par_type']['placement'] && $vn['hors_placements'] === $vn0['hors_placements']);
 q('DELETE FROM soldes WHERE compte_id = 41'); q('DELETE FROM comptes WHERE id = 41');
 
-// R-17 : la ligne de cron efface une session de 8 jours et garde une session de 2 jours (même commande, dossier d'essai)
+// R-17: the cron line deletes an 8-day-old session and keeps a 2-day-old one (same command, test folder)
 $ligneCron = (string)current(array_filter(file(__DIR__ . '/../deploy/cron/picsou'), fn($l) => str_contains($l, 'sessions-picsou') && !str_starts_with($l, '#')));
 $dossierS = sys_get_temp_dir() . '/picsou-essai-sessions-' . getmypid(); @mkdir($dossierS, 0700);
-touch("$dossierS/sess_vieille", time() - 8 * 86400); touch("$dossierS/sess_active", time() - 2 * 86400); // technique : âge des fichiers d'essai
+touch("$dossierS/sess_vieille", time() - 8 * 86400); touch("$dossierS/sess_active", time() - 2 * 86400); // technical: age of the test files
 preg_match('/(find \S+ .*-delete)/', $ligneCron, $cmd);
 exec(str_replace('/var/lib/php/sessions-picsou', escapeshellarg($dossierS), $cmd[1] ?? 'false'), $o, $code);
 ok('R-17 : session de 8 jours effacée, session de 2 jours gardée', $code === 0 && !is_file("$dossierS/sess_vieille") && is_file("$dossierS/sess_active"));
 array_map('unlink', glob("$dossierS/*")); rmdir($dossierS);
-// R-18 : le fichier logrotate est valide
+// R-18: the logrotate file is valid
 exec('logrotate -d ' . escapeshellarg(__DIR__ . '/../deploy/logrotate/picsou') . ' 2>&1', $o2, $code2);
 ok('R-18 : logrotate -d sans erreur', $code2 === 0 && !preg_grep('/^error/i', $o2));
 
-// R-12 : copies chiffrées : inactif quand la clé ou la destination est vide; sinon, chiffré si age est installé
+// R-12: encrypted copies: inactive when the key or the destination is empty; otherwise encrypted if age is installed
 $dS = sys_get_temp_dir() . '/picsou-essai-sauv-' . getmypid(); @mkdir("$dS/src", 0700, true); @mkdir("$dS/dest", 0700);
 file_put_contents("$dS/src/picsou-1.sql.gz", gzencode('-- essai')); @mkdir("$dS/src/hebdo", 0700); copy("$dS/src/picsou-1.sql.gz", "$dS/src/hebdo/picsou-2026-12-13.sql.gz");
 $sauv = function (string $cle, string $dest) use ($dS): array {
@@ -363,7 +363,7 @@ $attendu = trim((string)shell_exec('command -v age')) === '' ? 'en attente' : 'o
 ok('R-12 : clé et destination remplies : ' . $attendu, $c12 === 0 && str_starts_with($e12['chiffrement hors du serveur'] ?? '', $attendu));
 exec('rm -rf ' . escapeshellarg($dS));
 
-// R-40 : purge des imports refusés et des alertes (essai : annonce sans effacer)
+// R-40: purge of refused imports and alerts (dry run: announces without deleting)
 q("INSERT INTO imports_refuses (le, empreinte, raison) VALUES (UTC_TIMESTAMP() - INTERVAL 400 DAY, ?, 'vieux'), (UTC_TIMESTAMP(), ?, 'récent')", [str_repeat('a', 64), str_repeat('b', 64)]);
 q("INSERT INTO alertes_envoyees (cle, le, ok, detail) VALUES ('vieille', UTC_TIMESTAMP() - INTERVAL 400 DAY, 1, ''), ('recente', UTC_TIMESTAMP(), 1, '')");
 $nJ = (int)$x('SELECT COUNT(*) FROM journal_modifs');
@@ -374,7 +374,7 @@ shell_exec('PICSOU_ENV=' . escapeshellarg(__DIR__ . '/essai.env') . ' php ' . es
 ok('R-40 : sans --essai : les vieilles lignes partent, les récentes et le journal restent', (int)$x("SELECT COUNT(*) FROM imports_refuses WHERE raison = 'vieux'") === 0
     && (int)$x("SELECT COUNT(*) FROM imports_refuses WHERE raison = 'récent'") === 1 && (int)$x("SELECT COUNT(*) FROM alertes_envoyees WHERE cle = 'recente'") === 1 && (int)$x('SELECT COUNT(*) FROM journal_modifs') >= $nJ);
 
-// R-30 : les lectures groupées donnent exactement les mêmes résultats que les fonctions une à une
+// R-30: grouped reads give exactly the same results as the one-by-one functions
 $cpts = comptes(true); $grp = soldes_calcules($cpts);
 ok('R-30 : soldes calculés groupés = solde_calcule() compte par compte', array_map(fn($c) => solde_calcule($c), $cpts) == $grp);
 $jE = aujourdhui();
@@ -396,13 +396,13 @@ q("DELETE FROM budget WHERE categorie_id = 1 AND periode = '2025-01'");
 $q4 = $nQ(); accueil($jE); $q5 = $nQ();
 ok('R-30 : accueil() sous 40 requêtes', $q5 - $q4 - 1 < 40);
 
-// R-37 : composant champ(), ordre des attributs gardé
+// R-37: champ() component, attribute order kept
 require_once __DIR__ . '/../src/vues.php';
 require_once __DIR__ . '/../src/vues_admin.php';
 ok('R-37 : champ() simple', champ('Nom', 'nom', 'x"y', ['maxlength' => '80', 'required' => true]) === '<label>Nom <input name="nom" maxlength="80" required value="x&quot;y"></label>');
 ok('R-37 : champ() type avant name, sans value', champ('Au', 'au', '', ['type' => 'date', 'name' => true, 'required' => true, 'value' => false]) === '<label>Au <input type="date" name="au" required></label>');
 
-// R-22 : pagination par curseur : on atteint la plus vieille transaction, sans doublon ni trou
+// R-22: cursor pagination: reaches the oldest transaction, with no duplicate or gap
 $tous = array_column(transactions_liste([], 100000), 'id');
 $vus = []; $curseur = null; $pages = 0;
 do {
@@ -412,7 +412,7 @@ do {
 } while ($curseur && $pages < 1000);
 ok('R-22 : toutes les pages mises bout à bout = la liste complète (ordre, aucun doublon, aucun trou)', $vus === $tous && count($tous) > 3 && $pages > 1);
 
-// R-45 : abonnements regroupés par marchand; le total égale la somme SQL de la catégorie
+// R-45: subscriptions grouped by merchant; the total equals the category's SQL sum
 q("INSERT INTO categories (id, nom, groupe) VALUES (9, 'Abonnements', 'fixe')");
 foreach (['2026-09-03', '2026-10-03', '2026-11-03', '2026-12-03'] as $jA) q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES (2, 'banque', ?, -1799, 'Netflix', 'depense', 9, 'csv', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$jA]);
 q("INSERT INTO transactions (compte_id, mode, date_tx, montant_cents, marchand, nature, categorie_id, source, etat_classement, cree_le, modifie_le) VALUES (2, 'banque', '2026-11-20', -999, 'Spotify', 'depense', 9, 'csv', 'classee', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
@@ -421,7 +421,7 @@ $sqlAb = -(int)$x("SELECT SUM(montant_cents) FROM lignes_comptees WHERE categori
 ok('R-45 : total des abonnements = somme SQL de la catégorie, regroupé par marchand, fréquence devinée', $ab['total'] === $sqlAb && $ab['total'] === 4 * 1799 + 999 && count($ab['lignes']) === 2 && ($ab['lignes']['NETFLIX']['frequence'] ?? '') === 'mois');
 q("DELETE FROM transactions WHERE categorie_id = 9"); q('DELETE FROM categories WHERE id = 9');
 
-// R-05 : une petite entrée ne ferme pas la période du disponible (récurrences isolées le temps du test)
+// R-05: a small income does not close the available period (recurrences isolated for the duration of the test)
 $jR = aujourdhui();
 $actifsAvant = q('SELECT id FROM recurrences WHERE actif = 1')->fetchAll(PDO::FETCH_COLUMN);
 q('UPDATE recurrences SET actif = 0');
@@ -434,7 +434,7 @@ ok('R-05 : la sortie de 500 $ du 3e jour est retranchée', accueil($jR)['sorties
 avec_reglage('entree_horizon_min_cents', '0', function () use ($jR) {
     ok('R-05 : réglage à 0, ancien comportement (petite entrée, sortie non retranchée)', (prochaine_entree($jR)['prevu'] ?? 0) === 20000 && accueil($jR)['sorties'] === 0);
 });
-// R-06 : une sortie en retard reste dans le disponible pendant retard_garde_jours
+// R-06: an overdue outflow stays in the available amount for retard_garde_jours
 q("INSERT INTO recurrences (nom, motif, sens, frequence, date_ref, montant_cents, source) VALUES ('Facture en retard', 'ZZRETARD', 'sortie', 'annee', ?, 10000, 'manuelle')", [jour_plus($jR, -6)]);
 $acR = accueil($jR);
 $ev = array_values(array_filter($acR['evenements'], fn($e) => $e['libelle'] === 'Facture en retard'));
@@ -446,7 +446,7 @@ q('DELETE FROM transactions WHERE id = ?', [$idR]);
 q("DELETE FROM recurrences WHERE motif LIKE 'ZZ%'");
 if ($actifsAvant) q('UPDATE recurrences SET actif = 1 WHERE id IN (' . implode(',', array_map('intval', $actifsAvant)) . ')');
 
-// R-08 : saisie de 45 $ il y a 10 jours, ligne de banque de 52 $ le même jour, import reçu depuis : saisie orpheline
+// R-08: $45 entry 10 days ago, $52 bank line on the same day, import received since: orphan entry
 $jO = aujourdhui(); $dO = jour_plus($jO, -10);
 q("INSERT INTO transactions (compte_id, mode, date_tx, date_achat, montant_cents, marchand, nature, categorie_id, source, etat_classement, cle_client, cree_le, modifie_le)
    VALUES (2, 'carte', ?, ?, -4500, 'Dépanneur essai', 'depense', 3, 'manuelle', 'classee', 'd0d0d0d0-0b0a-4098-8765-43210fedcba0', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$dO, $dO]);
@@ -460,5 +460,5 @@ ok('R-08 : la saisie de 45 $ est orpheline', in_array($orphId, array_map(fn($t) 
 ok('R-08 : la ligne de 52 $ est proposée', in_array($banqueO, array_map(fn($t) => (int)$t['id'], candidats_orpheline(q('SELECT * FROM transactions WHERE id = ?', [$orphId])->fetch())), true));
 ok('R-08 : avant, l\'enveloppe compte les deux (97 $)', depense_de(3, $dO, $dO) === 9700);
 
-// Écrans en action
+// Screens in action
 require __DIR__ . '/ecrans.php';
