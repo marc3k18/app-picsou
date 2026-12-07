@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-/* Saisie rapide (fonction 13) et jumelage (fonction 15). Débit, crédit ou comptant demandé à chaque saisie.
- * Chaque saisie porte une clé unique générée sur le cellulaire : un double toucher ne crée jamais deux dépenses. */
+/* Quick entry (function 13) and matching (function 15). Debit, credit or cash asked on every entry.
+ * Each entry carries a unique key generated on the phone: a double tap never creates two expenses. */
 
 if ($chemin === '/saisie' && $methode === 'GET') {
     $envs = enveloppes_liste();
@@ -59,7 +59,7 @@ if ($chemin === '/api/saisie' && $methode === 'POST') {
     try {
         $in = corps_json();
         [$id, $deja] = enregistrer_saisie($in);
-        if (!$deja) flash(message_saisie((string)($in['nature'] ?? 'depense'))); // montré au retour sur la page Saisie
+        if (!$deja) flash(message_saisie((string)($in['nature'] ?? 'depense'))); // shown when coming back to the Entry page
         json_sortie(['ok' => true, 'id' => $id, 'deja' => $deja]);
     } catch (InvalidArgumentException $ex) { json_sortie(['erreur' => 'Non enregistré : ' . $ex->getMessage()], 422); }
 }

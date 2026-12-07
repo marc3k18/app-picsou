@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/* Picsou : point d'entrée. Ordre : santé (sans rien), Cloudflare Access, session, connexion, puis les écrans. */
+/* Picsou: entry point. Order: health check (no dependencies), Cloudflare Access, session, sign-in, then the screens. */
 require __DIR__ . '/../src/bootstrap.php';
 
 $chemin = rawurldecode(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
@@ -19,7 +19,7 @@ demarrer_session();
 if ($methode === 'POST') verifier_csrf();
 elseif (!in_array($methode, ['GET', 'HEAD'], true)) refuser(405, 'Méthode refusée.');
 
-// Routes publiques derrière Access : connexion, inscription par lien unique, manifeste.
+// Public routes behind Access: sign-in, single-use registration link, manifest.
 require __DIR__ . '/../src/routes/connexion.php';
 
 if (!connecte()) {

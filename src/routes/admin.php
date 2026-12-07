@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-/* Administration : tous les réglages, rien de codé en dur. Chaque changement est validé, montré avec son effet, puis journalisé. */
+/* Administration: every setting, nothing hard-coded. Each change is validated, shown with its effect, then logged. */
 
 $pagesAdmin = ['reglages' => 'Seuils et réglages', 'enveloppes' => 'Enveloppes et catégories', 'budget' => 'Budget', 'comptes' => 'Comptes', 'regles' => 'Règles de classement',
     'recurrences' => 'Récurrences', 'donnees' => 'Synchro et données', 'securite' => 'Sécurité'];
 
-// Bornes de saisie d'une récurrence (R-20) : un mois au plus de fenêtre, cinq fois le montant au plus d'écart.
-const RECURRENCE_FENETRE_MAX = 31; // technique : jours d'un mois
-const RECURRENCE_TOLERANCE_MAX = 500; // technique : pourcentage
+// Input bounds for a recurrence (R-20): a window of one month at most, a gap of five times the amount at most.
+const RECURRENCE_FENETRE_MAX = 31; // technical: days in a month
+const RECURRENCE_TOLERANCE_MAX = 500; // technical : pourcentage
 
 function admin_page(string $titre, string $h): never { page($titre, entete_page($titre, 'Réglages', '/admin') . $h, 'plus'); }
 function val_montant_texte(int $c): string { return str_replace(["\u{202F}$", "\u{202F}"], ['', ' '], montant_format($c)); }
@@ -18,7 +18,7 @@ if ($chemin === '/admin' && $methode === 'GET') {
     page('Réglages', $h . '</ul>', 'plus');
 }
 
-/* ---------------------------------------------------------------- Réglages */
+/* ---------------------------------------------------------------- Settings */
 
 function reglage_affiche(array $r, string $v): string
 {
@@ -26,7 +26,7 @@ function reglage_affiche(array $r, string $v): string
 }
 
 if ($chemin === '/admin/reglages' && $methode === 'GET') {
-    // Les réglages techniques sont à part (R-27) : la page normale ne garde que ceux qu'on change vraiment.
+    // Technical settings are separate (R-27): the normal page only keeps those that actually get changed.
     $avance = ($_GET['avance'] ?? '') === '1';
     $rows = q('SELECT * FROM reglages WHERE avance = ? ORDER BY groupe, ordre', [$avance ? 1 : 0])->fetchAll();
     $h = $avance ? '<p class="carte petit">Réglages avancés : techniques, rarement utiles. <a href="/admin/reglages">Retour aux réglages courants</a></p>' : ''; $g = null;
@@ -41,7 +41,7 @@ if ($chemin === '/admin/reglages' && $methode === 'GET') {
 if ($chemin === '/admin/reglage' && $methode === 'POST') {
     $r = q('SELECT * FROM reglages WHERE cle = ?', [(string)($_POST['cle'] ?? '')])->fetch();
     if (!$r) refuser(404, 'Réglage inconnu.');
-    $retour = '/admin/reglages' . ((int)$r['avance'] ? '?avance=1' : ''); // R-27 : on revient à la bonne liste
+    $retour = '/admin/reglages' . ((int)$r['avance'] ? '?avance=1' : ''); // R-27: go back to the right list
     try { $nv = reglage_valider($r, (string)($_POST['valeur'] ?? '')); }
     catch (InvalidArgumentException $ex) { flash($r['libelle'] . ' : ' . $ex->getMessage() . ' Rien n\'a changé.'); rediriger($retour); }
     if (($_POST['etape'] ?? '') === 'apercu') {
@@ -55,7 +55,7 @@ if ($chemin === '/admin/reglage' && $methode === 'POST') {
     rediriger($retour);
 }
 
-/* ---------------------------------------------------------------- Enveloppes et catégories */
+/* ---------------------------------------------------------------- Envelopes and categories */
 
 if ($chemin === '/admin/enveloppes' && $methode === 'GET') {
     $per = periode_mois(aujourdhui());
@@ -110,7 +110,7 @@ if ($chemin === '/admin/categorie' && $methode === 'POST') {
     rediriger('/admin/enveloppes');
 }
 
-/* ---------------------------------------------------------------- Budget par mois */
+/* ---------------------------------------------------------------- Monthly budget */
 
 if ($chemin === '/admin/budget' && $methode === 'GET') {
     $p = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_GET['mois'] ?? '')) ? $_GET['mois'] : periode_mois(aujourdhui());
@@ -118,7 +118,7 @@ if ($chemin === '/admin/budget' && $methode === 'GET') {
     $champs = '';
     $envs = array_column(enveloppes_liste(), null, 'id');
     foreach (categories() as $id => $c) {
-        if (!isset($envs[$id])) continue; // R-15 (option A) : le budget ne sert qu'aux enveloppes
+        if (!isset($envs[$id])) continue; // R-15 (option A): the budget only applies to envelopes
         $existe = q('SELECT montant_cents FROM budget WHERE categorie_id = ? AND periode = ?', [$id, $p])->fetchColumn();
         $champs .= '<label>' . e($c['nom']) . ($existe === false ? ' <span class="petit">(repris)</span>' : '') . ' <input name="budget[' . $id . ']" inputmode="decimal" value="' . e(val_montant_texte(budget_de($id, $p))) . '"></label>';
     }
@@ -143,10 +143,10 @@ if ($chemin === '/admin/budget' && $methode === 'POST') {
     rediriger('/admin/budget?mois=' . $p);
 }
 
-/* ---------------------------------------------------------------- Comptes */
+/* ---------------------------------------------------------------- Accounts */
 
 if ($chemin === '/admin/comptes' && $methode === 'GET') {
-    // Une liste (R-28) : nom, type, solde, état. Chaque ligne mène à la page du compte.
+    // A list (R-28): name, type, balance, state. Each row leads to the account page.
     $soldes = soldes_actuels();
     $h = '<ul class="liste carte">';
     foreach (comptes(true) as $c) {
@@ -165,7 +165,7 @@ if (preg_match('#^/admin/compte/(\d+)$#', $chemin, $mm) && $methode === 'GET') {
     if (!$c) refuser(404, 'Compte introuvable.');
     $st = soldes_actuels()[(int)$c['id']] ?? null;
     $etat = $st === null || $st['solde'] === null ? 'aucun solde' : montant_format((int)$st['solde']) . ($st['concilie'] ? ', concilié' : ', ' . $st['raison']);
-    // En haut, l'action fréquente; en dessous, les propriétés repliées.
+    // The frequent action on top; the folded properties below.
     $h = '<p class="carte">' . e(TYPES_COMPTE[$c['type']] . ($c['derniers4'] ? ', ' . $c['derniers4'] : '') . ' : ' . $etat) . '</p>'
         . '<section class="carte" id="solde">' . ($c['type'] === 'placement' ? form_post('/admin/releve', form_releve($c)) : form_post('/admin/solde', form_solde_vu($c))) . '</section>'
         . '<details class="carte"><summary>Propriétés du compte</summary>' . form_post('/admin/compte', form_compte($c)) . '</details>';
@@ -183,7 +183,7 @@ if ($chemin === '/admin/compte' && $methode === 'POST') {
         $hid = trim((string)($_POST['hunch_id'] ?? ''));
         if ($hid !== '' && !preg_match('/^[A-Za-z0-9_:.\-]{1,80}$/', $hid)) throw new InvalidArgumentException('Identifiant Hunch invalide.');
         $taux = trim((string)($_POST['taux'] ?? ''));
-        $tauxPb = $taux === '' ? null : montant_parse($taux); // même format que les montants : 19,99 devient 1999 points de base
+        $tauxPb = $taux === '' ? null : montant_parse($taux); // same format as amounts: 19,99 becomes 1999 basis points
         $min = lire_montant('minimum', false);
         $jour = trim((string)($_POST['jour'] ?? ''));
         $jour = $jour === '' ? null : max(1, min((int)$jour, (int)env('JOUR_MAX', '31')));
@@ -249,7 +249,7 @@ if ($chemin === '/admin/releve' && $methode === 'POST') {
     rediriger('/admin/comptes');
 }
 
-/* ---------------------------------------------------------------- Règles */
+/* ---------------------------------------------------------------- Rules */
 
 if ($chemin === '/admin/regles' && $methode === 'GET') {
     $h = '<p class="petit carte">Les libellés de la banque sont des données : une règle ne fait que comparer du texte.</p>';
@@ -285,14 +285,14 @@ if ($chemin === '/admin/regle' && $methode === 'POST') {
     rediriger('/admin/regles');
 }
 
-/* ---------------------------------------------------------------- Récurrences */
+/* ---------------------------------------------------------------- Recurrences */
 
 if ($chemin === '/admin/recurrences' && $methode === 'GET') {
     $freqs = FREQUENCES;
     $h = '<p class="petit carte">« Payé avec » : une sortie payée par carte de crédit ne baisse pas le disponible du jour. Une entrée d\'argent sert à trouver la prochaine entrée.</p>';
     foreach (recurrences(false) as $r) $h .= '<details class="carte' . ($r['actif'] ? '' : ' ancienne') . '" id="r' . (int)$r['id'] . '"><summary>' . e($r['nom']) . ' <span class="petit">' . e(($r['sens'] === 'entree' ? '+' : '-') . montant_format((int)$r['montant_cents']) . ', ' . $freqs[$r['frequence']] . ($r['source'] === 'detectee' ? ', détectée : à vérifier' : '')) . '</span></summary>' . form_post('/admin/recurrence', form_recurrence($r)) . '</details>';
     $h .= '<details class="carte"><summary>Nouvelle récurrence</summary>' . form_post('/admin/recurrence', form_recurrence(null)) . '</details>';
-    // Détection : marchands vus au moins N fois à intervalle régulier, pas encore suivis.
+    // Detection: merchants seen at least N times at a regular interval, not tracked yet.
     $min = reglage('recurrence_detection_min');
     $cands = q("SELECT marchand, GROUP_CONCAT(date_tx ORDER BY date_tx) jours, AVG(montant_cents) moy, COUNT(*) n FROM transactions WHERE source <> 'manuelle' AND etat_vie = 'active' AND etat_banque = 'comptee'
                 AND nature IN ('depense','revenu') AND date_tx >= ? GROUP BY marchand HAVING n >= ? ORDER BY n DESC LIMIT 50", [jour_plus(aujourdhui(), -(int)env('DETECTION_JOURS', '400')), $min])->fetchAll();
@@ -302,7 +302,7 @@ if ($chemin === '/admin/recurrences' && $methode === 'GET') {
         $f = deviner_frequence(explode(',', $c['jours']), $min, reglage('recurrence_fenetre_jours'));
         if (!$f) continue;
         $mn = marchand_norme($c['marchand']);
-        foreach ($suivis as $s) if ($s !== '' && str_contains($mn, $s)) continue 2; // technique
+        foreach ($suivis as $s) if ($s !== '' && str_contains($mn, $s)) continue 2; // technical
         $jours = explode(',', $c['jours']);
         $prop .= '<li>' . form_post('/admin/recurrence', '<input type="hidden" name="id" value="0"><input type="hidden" name="nom" value="' . e(mb_substr($c['marchand'], 0, 80)) . '"><input type="hidden" name="motif" value="' . e(mb_substr($mn, 0, 80)) . '"><input type="hidden" name="sens" value="' . ((int)$c['moy'] < 0 ? 'sortie' : 'entree') . '"><input type="hidden" name="frequence" value="' . $f . '"><input type="hidden" name="date_ref" value="' . e(end($jours)) . '"><input type="hidden" name="montant" value="' . e(val_montant_texte(abs((int)round((float)$c['moy'])))) . '"><input type="hidden" name="type" value="fixe"><input type="hidden" name="actif" value="1"><input type="hidden" name="source" value="detectee">'
             . '<span>' . e($c['marchand'] . ' : ' . $freqs[$f] . ', environ ' . montant_format(abs((int)round((float)$c['moy'])))) . '</span> <button class="bouton secondaire">Accepter</button>') . '</li>';
@@ -329,7 +329,7 @@ if ($chemin === '/admin/recurrence' && $methode === 'POST') {
         if ($fen !== '' && (!ctype_digit($fen) || (int)$fen > RECURRENCE_FENETRE_MAX)) throw new InvalidArgumentException('Fenêtre : de 0 à ' . RECURRENCE_FENETRE_MAX . ' jours.');
         if ($tol !== '' && (!ctype_digit($tol) || (int)$tol > RECURRENCE_TOLERANCE_MAX)) throw new InvalidArgumentException('Tolérance : de 0 à ' . RECURRENCE_TOLERANCE_MAX . ' %.');
         if ($id) {
-            $vals[12] = 'manuelle'; // revue par Marc // technique
+            $vals[12] = 'manuelle'; // revue par Marc // technical
             q('UPDATE recurrences SET nom = ?, motif = ?, sens = ?, frequence = ?, date_ref = ?, montant_cents = ?, type = ?, tolerance_pb = ?, fenetre_jours = ?, compte_id = ?, categorie_id = ?, actif = ?, source = ? WHERE id = ?', [...$vals, $id]);
         } else {
             q('INSERT INTO recurrences (nom, motif, sens, frequence, date_ref, montant_cents, type, tolerance_pb, fenetre_jours, compte_id, categorie_id, actif, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', $vals);
@@ -341,7 +341,7 @@ if ($chemin === '/admin/recurrence' && $methode === 'POST') {
     rediriger('/admin/recurrences');
 }
 
-/* ---------------------------------------------------------------- Sécurité (reconfirmation exigée) */
+/* ---------------------------------------------------------------- Security (re-confirmation required) */
 
 if ($chemin === '/reconfirmer' && $methode === 'GET') {
     $h = '<section class="carte"><p>Confirme que c\'est bien toi avant de changer la sécurité.</p><button type="button" class="bouton large" data-cle="reconfirmer">' . icone('cle') . ' Confirmer avec ma clé d\'accès</button><p class="erreur" data-message hidden></p>'
@@ -403,7 +403,7 @@ if ($chemin === '/admin/securite/sessions' && $methode === 'POST') {
     rediriger('/admin/securite');
 }
 
-/* ---------------------------------------------------------------- Données */
+/* ---------------------------------------------------------------- Data */
 
 if ($chemin === '/admin/donnees' && $methode === 'GET') {
     $h = vue_synchro() . '<section class="carte"><h2 class="t-ic">' . icone('exporter') . 'Export</h2>' . form_post('/export', '<button class="bouton secondaire">Exporter toutes les transactions (CSV)</button>') . '</section>';
@@ -421,14 +421,14 @@ if ($chemin === '/admin/donnees' && $methode === 'GET') {
 }
 
 if ($chemin === '/admin/import/annuler' && $methode === 'POST') {
-    if (!auth_recente()) rediriger('/reconfirmer'); // action lourde : confirmer que c'est toi (R-46)
-    // D'abord l'aperçu de ce qui sera défait, ensuite seulement l'annulation (R-21).
+    if (!auth_recente()) rediriger('/reconfirmer'); // heavy action: confirm it is really you (R-46)
+    // First the preview of what will be undone, only then the undo (R-21).
     if (($_POST['etape'] ?? '') !== 'appliquer') {
         $id = (int)($_POST['id'] ?? 0);
         $i = q("SELECT * FROM imports WHERE id = ? AND statut = 'ok'", [$id])->fetch();
         if (!$i) { flash('Import introuvable ou déjà annulé.'); rediriger('/admin/donnees'); }
         $jum = (int)q("SELECT COUNT(*) FROM jumelages WHERE annule_le IS NULL AND cree_le >= ? AND importee_id IN (SELECT ligne_id FROM historique WHERE import_id = ? AND table_nom = 'transactions')", [$i['recu_le'], $id])->fetchColumn();
-        $h = '<section class="carte"><h2>Annuler l\'import ' . $id . ' du ' . e(date_longue(substr(heure_locale($i['recu_le']), 0, 10))) . ' ?</h2>' // technique : AAAA-MM-JJ
+        $h = '<section class="carte"><h2>Annuler l\'import ' . $id . ' du ' . e(date_longue(substr(heure_locale($i['recu_le']), 0, 10))) . ' ?</h2>' // technical : AAAA-MM-JJ
             . '<p>' . e((int)$i['ajoutees'] . ' ligne(s) ajoutée(s) seront retirées, ' . (int)$i['mises_a_jour'] . ' modification(s) défaites, ' . $jum . ' jumelage(s) défait(s).') . '</p>'
             . '<div class="boutons">' . form_post('/admin/import/annuler', cache('id', (string)$id) . cache('etape', 'appliquer') . '<button class="bouton">Confirmer</button>')
             . '<a class="bouton secondaire" href="/admin/donnees">Garder</a></div></section>';

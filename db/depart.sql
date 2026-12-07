@@ -1,7 +1,8 @@
--- Picsou : données de départ d'exemple (appliquées une seule fois sur une base neuve, pas sur la base d'essai).
--- Tout ici est fictif : adapte les enveloppes, les comptes, les règles et les récurrences à ta situation,
--- ou modifie-les ensuite dans Réglages. L'identifiant Hunch de chaque compte se règle dans Réglages, Comptes.
--- Comptes : 4 derniers chiffres au plus, jamais un numéro de compte complet.
+-- Picsou: example seed data (applied once on a fresh database, never on the test database).
+-- Everything here is fictional: adapt the envelopes, accounts, rules and recurrences to your situation,
+-- or change them later in Settings (Réglages). Each account's Hunch id is set in Réglages, Comptes.
+-- Accounts: last 4 digits at most, never a full account number.
+-- Names are in French because they are shown as-is in the (French) user interface.
 
 INSERT INTO usager (id, nom, mdp_hash, session_v, cree_le) VALUES (1, 'Moi', NULL, 1, UTC_TIMESTAMP());
 

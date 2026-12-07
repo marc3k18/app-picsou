@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-/* Connexion : clé d'accès d'abord, mot de passe de secours long, délai croissant après les échecs (compté pour le compte, pas par IP).
- * Inscription : seulement par un lien à usage unique sorti d'une commande sur le serveur (bin/lien-inscription.php). */
+/* Sign-in: passkey first, long backup password, increasing delay after failures (counted per account, not per IP).
+ * Registration: only through a single-use link produced by a command on the server (bin/lien-inscription.php). */
 
 if ($chemin === '/manifest.webmanifest') {
     entetes();
@@ -30,7 +30,7 @@ if ($chemin === '/connexion' && $methode === 'POST') {
     if (delai_connexion() > 0) { flash('Attends la fin du délai avant de réessayer.'); rediriger('/connexion'); }
     $u = q('SELECT nom, mdp_hash FROM usager WHERE id = 1')->fetch();
     $hash = $u['mdp_hash'] ?? null;
-    // Le mot de passe est toujours vérifié, même si le nom est mauvais : même durée, même message, rien n'indique lequel des deux est faux.
+    // The password is always checked, even if the name is wrong: same duration, same message, nothing tells which of the two is wrong.
     $mdpOk = is_string($hash) && password_verify((string)($_POST['mdp'] ?? ''), $hash);
     $nomOk = $u && hash_equals(mb_strtolower((string)$u['nom']), mb_strtolower(trim((string)($_POST['nom'] ?? ''))));
     $ok = $mdpOk && $nomOk;
@@ -41,7 +41,7 @@ if ($chemin === '/connexion' && $methode === 'POST') {
 }
 
 if ($chemin === '/cle/options' && $methode === 'POST') {
-    json_sortie(wa_login_options()); // aucun délai : la clé d'accès ne se devine pas (R-01)
+    json_sortie(wa_login_options()); // no delay: a passkey cannot be guessed (R-01)
 }
 
 if ($chemin === '/cle/verifier' && $methode === 'POST') {
@@ -63,7 +63,7 @@ if ($chemin === '/deconnexion' && $methode === 'POST') {
     rediriger('/connexion');
 }
 
-/* ---------------------------------------------------------------- Inscription par lien unique */
+/* ---------------------------------------------------------------- Registration through a single-use link */
 
 if (preg_match('#^/inscription/([A-Za-z0-9_-]{20,100})$#', $chemin, $mm) && $methode === 'GET') {
     $j = q('SELECT id FROM jetons_inscription WHERE hash = ? AND utilise_le IS NULL AND expire_le > UTC_TIMESTAMP()', [hash('sha256', $mm[1])])->fetchColumn();

@@ -1,17 +1,17 @@
 <?php
 declare(strict_types=1);
 /*
- * Picsou : écritures (saisie, solde vu à la banque, relevé de placement, budget) et lecture des champs de formulaire.
- * Les routes lisent la requête, appellent une fonction d'ici ou de donnees.php, puis une fonction de vue (architecture cible, R-36).
+ * Picsou: writes (manual entry, balance seen at the bank, investment statement, budget) and form field reading.
+ * Routes read the request, call a function from here or from donnees.php, then a view function (target architecture, R-36).
  */
 
-/** Message après une saisie, selon son type (R-38). */
+/** Message after a manual entry, depending on its type (R-38). */
 function message_saisie(string $nature): string
 {
     return ['revenu' => 'Revenu enregistré.', 'remboursement' => 'Remboursement enregistré.'][$nature] ?? 'Dépense enregistrée.';
 }
 
-/** Enregistre une saisie. Retourne [id, deja]. Lance InvalidArgumentException si invalide. */
+/** Records a manual entry. Returns [id, deja]. Throws InvalidArgumentException if invalid. */
 function enregistrer_saisie(array $in): array
 {
     $cle = (string)($in['cle_client'] ?? '');
@@ -20,9 +20,9 @@ function enregistrer_saisie(array $in): array
     if ($deja) return [(int)$deja, true];
     $c = montant_parse((string)($in['montant'] ?? ''));
     if (!$c) throw new InvalidArgumentException('Montant manquant.');
-    // Débit et crédit sont deux façons de payer « par carte » (même ENUM); « carte » reste accepté (brouillons gardés sur le cellulaire). R-07.
+    // Debit and credit are two ways of paying "by card" (same ENUM); "carte" is still accepted (drafts kept on the phone). R-07.
     $choixMode = (string)($in['mode'] ?? '');
-    // Un revenu n'a pas à dire comment il a été payé : il arrive dans le compte de débit (R-38).
+    // Income does not need to say how it was paid: it lands in the debit account (R-38).
     if ($choixMode === '' && ($in['nature'] ?? '') === 'revenu') $choixMode = 'debit';
     if (!in_array($choixMode, ['debit', 'credit', 'carte', 'comptant'], true)) throw new InvalidArgumentException('Choisis débit, crédit ou comptant.');
     $mode = $choixMode === 'comptant' ? 'comptant' : 'carte';
@@ -49,7 +49,7 @@ function enregistrer_saisie(array $in): array
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \'manuelle\', ?, ?, ?, ?)',
             [$cpt, $mode, $jour, $jour, $signe * $c, $marchand !== '' ? $marchand : ($cat ? $cats[$cat]['nom'] : 'Saisie'), $note, $nature, $cat, $cat ? 'classee' : 'a_classer', $cle, maintenant_utc(), maintenant_utc()]);
     } catch (PDOException $ex) {
-        // Deux envois vraiment simultanés de la même saisie : le second voit la clé déjà prise et répond comme un double toucher (R-41).
+        // Two truly simultaneous submissions of the same entry: the second sees the key already taken and answers like a double tap (R-41).
         if (($ex->errorInfo[1] ?? 0) !== (int)env('ERREUR_DOUBLON', '1062')) throw $ex;
         $deja = q('SELECT id FROM transactions WHERE cle_client = ?', [$cle])->fetchColumn();
         if (!$deja) throw $ex;
@@ -61,8 +61,8 @@ function enregistrer_saisie(array $in): array
 }
 
 /**
- * Solde vu à la banque, saisi par Marc (Administration, Comptes). Premier solde d'un compte : sert de point de départ.
- * Sinon : vérifie le calcul à cette date. Retourne le rapprochement.
+ * Balance seen at the bank, entered by the user (Administration, Accounts). First balance of an account: used as the starting point.
+ * Otherwise: checks the computation at that date. Returns the reconciliation.
  */
 function enregistrer_solde_vu(int $compteId, int $cents, string $date): array
 {
@@ -70,7 +70,7 @@ function enregistrer_solde_vu(int $compteId, int $cents, string $date): array
         $c = q('SELECT * FROM comptes WHERE id = ? FOR UPDATE', [$compteId])->fetch();
         if (!$c) throw new InvalidArgumentException('Compte inconnu.');
         if ($c['type'] === 'placement') {
-            // Un placement n'a pas de transactions : la valeur notée fait foi, sans rapprochement.
+            // An investment has no transactions: the recorded value is authoritative, no reconciliation.
             q('INSERT INTO soldes (compte_id, rapporte_le, date_solde, solde_cents, attendu_cents, ecart_cents, concilie, depart) VALUES (?, ?, ?, ?, ?, 0, 1, 0)', [$compteId, maintenant_utc(), $date, $cents, $cents]);
             journaliser('valeur de placement', $c['nom'], null, ['date' => $date, 'valeur_cents' => $cents]);
             return ['attendu' => $cents, 'ecart' => 0, 'concilie' => true, 'depart' => false];
@@ -94,7 +94,7 @@ function enregistrer_solde_vu(int $compteId, int $cents, string $date): array
     });
 }
 
-/** Ajoute ou remplace le relevé d'un placement (clé : compte + date de fin) et note sa valeur. */
+/** Adds or replaces an investment statement (key: account + end date) and records its value. */
 function releve_enregistrer(int $compteId, array $r): void
 {
     transaction(function () use ($compteId, $r) {
@@ -116,8 +116,8 @@ function releve_enregistrer(int $compteId, array $r): void
 }
 
 /**
- * Écrit le budget d'une catégorie pour une période (ajout ou mise à jour) et le journalise. Rien n'est écrit si la période a déjà
- * exactement ce montant. $avantHerite : le journal note comme « avant » le budget repris d'une période précédente (sinon la ligne exacte, ou rien).
+ * Writes a category's budget for a period (insert or update) and logs it. Nothing is written if the period already has
+ * exactly this amount. $avantHerite: the log records as "before" the budget inherited from a previous period (otherwise the exact row, or nothing).
  */
 function enregistrer_budget(int $cat, string $periode, int $cents, string $libelle, bool $avantHerite = true): void
 {
@@ -135,14 +135,14 @@ function lire_montant(string $champ, bool $requis = true): ?int
     return $v;
 }
 
-/** Valeur saisie vers valeur stockée, validée par le type et les bornes. */
+/** Entered value to stored value, validated by type and bounds. */
 function reglage_valider(array $r, string $saisie): string
 {
     $t = $r['type'];
     if ($t === 'bool') return $saisie === '1' ? '1' : '0';
     if ($t === 'choix') { if (!in_array($saisie, explode(',', (string)$r['choix']), true)) throw new InvalidArgumentException('Choix invalide.'); return $saisie; }
     if ($t === 'texte') { $s = trim($saisie); if (mb_strlen($s) < (int)$r['minimum'] || mb_strlen($s) > (int)$r['maximum']) throw new InvalidArgumentException('Longueur invalide.'); return $s; }
-    $v = $t === 'montant' ? montant_parse($saisie) : (preg_match('/^-?\d{1,12}$/', trim($saisie)) ? (int)trim($saisie) : null); // technique
+    $v = $t === 'montant' ? montant_parse($saisie) : (preg_match('/^-?\d{1,12}$/', trim($saisie)) ? (int)trim($saisie) : null); // technical
     if ($v === null) throw new InvalidArgumentException('Valeur invalide.');
     if ($r['minimum'] !== null && $v < (int)$r['minimum']) throw new InvalidArgumentException('Sous le minimum permis.');
     if ($r['maximum'] !== null && $v > (int)$r['maximum']) throw new InvalidArgumentException('Au-dessus du maximum permis.');

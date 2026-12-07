@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Importe un fichier de synchro (Hunch ou CSV converti). Lancé sous l'usager picsou, jamais en root.
-// Usage : php bin/importer.php <fichier.json>     ou     php bin/importer.php --annuler <id>
-// Sortie : un rapport JSON. Code 0 si importé ou déjà importé, 2 si refusé, 1 sur une autre erreur.
+// Imports a sync file (Hunch or converted CSV). Runs as the picsou user, never as root.
+// Usage: php bin/importer.php <file.json>     or     php bin/importer.php --annuler <id>
+// Output: a JSON report. Exit code 0 if imported or already imported, 2 if refused, 1 on any other error.
 if (PHP_SAPI !== 'cli') exit;
 if (function_exists('posix_getuid') && posix_getuid() === 0) { fwrite(STDERR, "Refusé : lance-moi sous l'usager picsou (runuser -u picsou -- php bin/importer.php ...).\n"); exit(1); }
 require __DIR__ . '/../src/bootstrap.php';

@@ -1,4 +1,4 @@
-# Picsou (copie de référence de /etc/logrotate.d/picsou) : rotation mensuelle, 12 fichiers, compression, copytruncate (R-18).
+# Picsou (reference copy of /etc/logrotate.d/picsou): monthly rotation, 12 files, compression, copytruncate (R-18).
 /var/log/php/picsou-error.log /var/log/picsou-quotidien.log /var/log/picsou-sauvegardes.log {
     monthly
     rotate 12

@@ -1,10 +1,10 @@
-// Picsou : interface. Aucun script en ligne (CSP stricte). Les données des graphiques arrivent par fetch.
+// Picsou: front end. No inline script (strict CSP). Chart data arrives through fetch.
 'use strict';
 (() => {
   const corps = document.body;
   const CSRF = corps.dataset.csrf || '';
 
-  // Appel JSON avec le jeton CSRF. Si Cloudflare Access redemande la connexion (redirection), on recharge la page entière.
+  // JSON call with the CSRF token. If Cloudflare Access asks to sign in again (redirect), the whole page is reloaded.
   const PAS_DE_RESEAU = 'Pas de réseau. Ta saisie est gardée : réessaie dans un instant.';
   async function appel(url, donnees, methode = 'POST') {
     let r;
@@ -15,7 +15,7 @@
         body: methode === 'POST' ? JSON.stringify(donnees || {}) : undefined,
       });
     } catch (e) {
-      // fetch échoue avec TypeError quand il n'y a pas de réseau (mode avion) : message en français (R-47).
+      // fetch fails with TypeError when there is no network (airplane mode): message in French (R-47).
       if (e instanceof TypeError) throw new Error(PAS_DE_RESEAU);
       throw e;
     }
@@ -27,23 +27,23 @@
     return j;
   }
 
-  // Largeur des jauges : posée en CSSOM (permis par la CSP, contrairement à un attribut style).
+  // Gauge widths: set through the CSSOM (allowed by the CSP, unlike a style attribute).
   document.querySelectorAll('[data-pct]').forEach((el) => { el.style.width = Math.max(0, Math.min(100, +el.dataset.pct)) + '%'; });
   document.querySelectorAll('[data-couleur]').forEach((el) => { el.style.background = el.dataset.couleur; });
-  // Repère du temps écoulé sur la jauge d'une enveloppe (R-43).
+  // Elapsed-time marker on an envelope gauge (R-43).
   document.querySelectorAll('[data-pos]').forEach((el) => { el.style.left = Math.max(0, Math.min(100, +el.dataset.pos)) + '%'; });
 
-  // Quoi de neuf : une fois par version.
+  // What's new: once per version.
   const qdn = document.querySelector('[data-quoi-de-neuf]');
   if (qdn) {
     try {
       const v = qdn.dataset.quoiDeNeuf; const vu = localStorage.getItem('picsou-version');
       if (vu && vu !== v) qdn.hidden = false;
       localStorage.setItem('picsou-version', v);
-    } catch (_) { /* stockage indisponible : on n'affiche rien */ }
+    } catch (_) { /* storage unavailable: show nothing */ }
   }
 
-  /* ------------------------------------------------------------ Clés d'accès (WebAuthn) */
+  /* ------------------------------------------------------------ Passkeys (WebAuthn) */
   const b64u = {
     dec: (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)),
     enc: (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
@@ -83,7 +83,7 @@
     });
   });
 
-  /* ------------------------------------------------------------ Saisie rapide : clé unique, un seul brouillon */
+  /* ------------------------------------------------------------ Quick entry: unique key, a single draft */
   const saisie = document.querySelector('[data-saisie]');
   if (saisie) {
     const cleChamp = saisie.querySelector('[data-cle-client]');
@@ -100,15 +100,15 @@
         }
         msg.textContent = 'Saisie non enregistrée la dernière fois : vérifie et réessaie.'; msg.hidden = false;
       }
-    } catch (_) { /* rien */ }
+    } catch (_) { /* nothing */ }
     if (!cleChamp.value) cleChamp.value = nouvelleCle();
-    // Dernier mode de paiement retenu sur ce cellulaire et coché d'office (R-38). Un revenu n'exige pas de mode.
+    // Last payment mode remembered on this phone and pre-selected (R-38). Income does not require a mode.
     const MODE = 'picsou-mode';
     try {
       const dm = localStorage.getItem(MODE);
       const r = dm && saisie.querySelector('input[name="mode"][value="' + CSS.escape(dm) + '"]');
       if (r && !saisie.querySelector('input[name="mode"]:checked')) r.checked = true;
-    } catch (_) { /* rien */ }
+    } catch (_) { /* nothing */ }
     const nature = saisie.querySelector('[name="nature"]');
     const modes = saisie.querySelectorAll('input[name="mode"]');
     const exigerMode = () => { const req = !nature || nature.value !== 'revenu'; modes.forEach((x, i) => { x.required = req && i === 0; }); };
@@ -119,10 +119,10 @@
       delete d._csrf;
       const bouton = saisie.querySelector('button');
       bouton.disabled = true;
-      try { localStorage.setItem(BROUILLON, JSON.stringify(d)); if (d.mode) localStorage.setItem(MODE, d.mode); } catch (_) { /* rien */ }
+      try { localStorage.setItem(BROUILLON, JSON.stringify(d)); if (d.mode) localStorage.setItem(MODE, d.mode); } catch (_) { /* nothing */ }
       try {
         await appel('/api/saisie', d);
-        try { localStorage.removeItem(BROUILLON); } catch (_) { /* rien */ }
+        try { localStorage.removeItem(BROUILLON); } catch (_) { /* nothing */ }
         location.assign('/saisie');
       } catch (e) {
         msg.textContent = e.message === PAS_DE_RESEAU || e.message.startsWith('Non enregistré') ? e.message : 'Non enregistré : ' + e.message + ' Le formulaire reste rempli.';
@@ -133,10 +133,10 @@
     if (m && !msg.textContent) m.focus();
   }
 
-  /* ------------------------------------------------------------ Graphiques (ECharts, rendu canvas, infobulles en texte) */
+  /* ------------------------------------------------------------ Charts (ECharts, canvas rendering, text tooltips) */
   const sombre = () => document.documentElement.dataset.theme === 'sombre' || (document.documentElement.dataset.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   const fmt = (c) => (c / 100).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
-  // Les couleurs sont écrites avec light-dark() : on les fait calculer par le navigateur sur un témoin caché (CSSOM, permis par la CSP).
+  // Colours are written with light-dark(): the browser computes them on a hidden probe element (CSSOM, allowed by the CSP).
   const couleurs = () => {
     const temoin = document.createElement('span'); temoin.hidden = true; document.body.appendChild(temoin);
     const lire = (v) => { temoin.style.color = 'var(' + v + ')'; return getComputedStyle(temoin).color; };
@@ -190,13 +190,13 @@
     window.addEventListener('resize', () => graphes.forEach((g) => g.resize()));
   }
 
-  // Menu du compte : se ferme en touchant ailleurs ou avec Échap.
+  // Account menu: closes when tapping elsewhere or with Escape.
   const menu = document.getElementById('menu-compte');
   if (menu) {
     document.addEventListener('click', (ev) => { if (menu.open && !menu.contains(ev.target)) menu.open = false; });
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); } });
   }
 
-  // Service worker : fichiers statiques seulement.
+  // Service worker: static files only.
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

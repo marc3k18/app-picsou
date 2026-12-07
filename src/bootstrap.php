@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 /*
- * Picsou : socle. Environnement, base, réglages, session, CSRF, en-têtes, Cloudflare Access.
- * Les secrets, la CSP, le domaine et l'audience d'Access viennent de /etc/picsou/picsou.env (jamais de l'écran).
+ * Picsou: core. Environment, database, settings, session, CSRF, headers, Cloudflare Access.
+ * Secrets, the CSP, the domain and the Access audience come from /etc/picsou/picsou.env (never from the UI).
  */
 const APP_ROOT = '/var/www/picsou';
 date_default_timezone_set('America/Toronto');
@@ -19,7 +19,7 @@ set_exception_handler(function (Throwable $ex): void {
     echo '<!doctype html><html lang="fr-CA"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oups</title><link rel="stylesheet" href="/app.css?v=' . e(APP_VERSION) . '"><main class="etroit"><section class="carte"><h1>Oups</h1><p>' . e($msg) . '</p><p><a class="bouton" href="/">Retour à l\'accueil</a></p></section></main>';
 });
 
-/* ---------------------------------------------------------------- Environnement et base */
+/* ---------------------------------------------------------------- Environment and database */
 
 function env(string $k, ?string $defaut = null): ?string
 {
@@ -29,7 +29,7 @@ function env(string $k, ?string $defaut = null): ?string
         $f = getenv('PICSOU_ENV') ?: '/etc/picsou/picsou.env';
         foreach (file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $l) {
             if ($l === '' || $l[0] === '#' || !str_contains($l, '=')) continue;
-            [$a, $b] = explode('=', $l, 2); // technique
+            [$a, $b] = explode('=', $l, 2); // technical
             $e[trim($a)] = trim($b);
         }
     }
@@ -56,22 +56,22 @@ function q(string $sql, array $args = []): PDOStatement
     return $s;
 }
 
-/** Horodatage technique en UTC. */
+/** Technical timestamp in UTC. */
 function maintenant_utc(): string { return gmdate('Y-m-d H:i:s'); }
 
-/** Horodatage technique (UTC) vers l'heure de Marc, « AAAA-MM-JJ HH:MM ». */
+/** Technical timestamp (UTC) to the user's local time, "YYYY-MM-DD HH:MM". */
 function heure_locale(?string $utc): string
 {
     if (!$utc) return '';
     return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');
 }
 
-/** Aujourd'hui pour Marc (America/Toronto). Remplaçable dans les tests. */
+/** Today for the user (America/Toronto). Can be overridden in tests. */
 function aujourdhui(?string $forcer = null): string
 {
     static $f = null;
     if ($forcer !== null) $f = $forcer;
-    // Tests des écrans (une requête simulée par processus, en ligne de commande seulement) : même « aujourd'hui » que le test.
+    // Screen tests (one simulated request per process, command line only): same "today" as the test.
     if ($f === null && PHP_SAPI === 'cli' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)getenv('PICSOU_AUJOURDHUI'))) $f = (string)getenv('PICSOU_AUJOURDHUI');
     return $f ?? date('Y-m-d');
 }
@@ -81,7 +81,7 @@ function e(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES | 
 function transaction(callable $f): mixed
 {
     $pdo = db();
-    if ($pdo->inTransaction()) return $f(); // déjà dans une transaction : la plus extérieure valide ou annule le tout
+    if ($pdo->inTransaction()) return $f(); // already inside a transaction: the outermost one commits or rolls back everything
     $pdo->beginTransaction();
     try { $r = $f(); $pdo->commit(); return $r; }
     catch (Throwable $t) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $t; }
@@ -93,9 +93,9 @@ function journaliser(string $quoi, string $objet, mixed $avant = null, mixed $ap
     q('INSERT INTO journal_modifs (le, quoi, objet, avant, apres) VALUES (?, ?, ?, ?, ?)', [maintenant_utc(), $quoi, mb_substr($objet, 0, 120), $j($avant), $j($apres)]);
 }
 
-/* ---------------------------------------------------------------- Réglages (une seule fonction typée) */
+/* ---------------------------------------------------------------- Settings (a single typed accessor) */
 
-/** Valeur typée d'un réglage. Une clé inconnue est une erreur de programmation : exception. */
+/** Typed value of a setting. An unknown key is a programming error: exception. */
 function reglage(string $cle): int|string|bool
 {
     static $cache = null;
@@ -114,7 +114,7 @@ function reglage(string $cle): int|string|bool
     };
 }
 
-/** Valeurs forcées le temps d'un calcul (aperçu de l'effet d'un réglage). Rien n'est écrit en base. */
+/** Values forced for the duration of a computation (preview of a setting's effect). Nothing is written to the database. */
 function &reglages_forces(): array { static $f = []; return $f; }
 
 function avec_reglage(string $cle, string $valeur, callable $fn): mixed
@@ -125,7 +125,7 @@ function avec_reglage(string $cle, string $valeur, callable $fn): mixed
     try { return $fn(); } finally { if ($avait) $f[$cle] = $ancien; else unset($f[$cle]); }
 }
 
-/* ---------------------------------------------------------------- Requête */
+/* ---------------------------------------------------------------- Request */
 
 function veut_json(): bool
 {
@@ -133,15 +133,15 @@ function veut_json(): bool
         || str_contains((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'json');
 }
 
-function origine_attendue(): string { return (string)env('ORIGINE', 'https://picsou.kaifi.ca'); }
+function origine_attendue(): string { return (string)env('ORIGINE', 'https://picsou.example.com'); }
 
-/** En-têtes de sécurité sur chaque réponse dynamique (la CSP vient du fichier d'environnement). */
+/** Security headers on every dynamic response (the CSP comes from the environment file). */
 function entetes(): void
 {
     header('Content-Security-Policy: ' . env('CSP', "default-src 'none'"));
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
-    header('Referrer-Policy: same-origin'); // no-referrer fait envoyer « Origin: null » par Chrome sur les formulaires, refusés par la vérification d'origine
+    header('Referrer-Policy: same-origin'); // no-referrer makes Chrome send "Origin: null" on forms, which the origin check rejects
     header('X-Frame-Options: DENY');
     header('Cross-Origin-Opener-Policy: same-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
@@ -157,12 +157,12 @@ function refuser(int $code, string $msg): never
     exit;
 }
 
-/* ---------------------------------------------------------------- Cloudflare Access (seconde barrière) */
+/* ---------------------------------------------------------------- Cloudflare Access (second barrier) */
 
 /**
- * Mode « cloudflare » : chaque requête doit porter un jeton Cf-Access-Jwt-Assertion valide (signature RS256, aud, iss, exp, courriel).
- * Mode « local » : seulement par le nom interne, depuis la machine elle-même (aucun nom public ne mène ici).
- * Tout autre cas : 403. Aucune règle de contournement.
+ * "cloudflare" mode: every request must carry a valid Cf-Access-Jwt-Assertion token (RS256 signature, aud, iss, exp, email).
+ * "local" mode: only through the internal host name, from the machine itself (no public name leads here).
+ * Anything else: 403. No bypass rule.
  */
 function verifier_acces(): void
 {
@@ -172,10 +172,10 @@ function verifier_acces(): void
         if ($hote === env('HOTE_LOCAL', 'picsou.interne') && ($_SERVER['REMOTE_ADDR'] ?? '') === '127.0.0.1' && empty($_SERVER['HTTP_CF_CONNECTING_IP'])) return;
         refuser(403, 'Accès refusé.');
     }
-    // Mode « ouvert » (décision de Marc du 25 novembre, sans Cloudflare Access) : le nom public et le nom interne sont acceptés;
-    // la seule barrière est la connexion de Picsou (clé d'accès, mot de passe de secours, délai croissant).
+    // "open" mode (no Cloudflare Access): both the public and the internal host names are accepted;
+    // the only barrier is Picsou's own sign-in (passkey, backup password, increasing delay).
     if ($mode === 'ouvert') {
-        if (in_array($hote, [env('HOTE_PUBLIC', 'picsou.kaifi.ca'), env('HOTE_LOCAL', 'picsou.interne')], true)) return;
+        if (in_array($hote, [env('HOTE_PUBLIC', 'picsou.example.com'), env('HOTE_LOCAL', 'picsou.interne')], true)) return;
         refuser(403, 'Accès refusé.');
     }
     if ($mode !== 'cloudflare') refuser(403, 'Accès refusé.');
@@ -191,7 +191,7 @@ function b64u_dec(string $s): string
 }
 function b64u_enc(string $b): string { return rtrim(strtr(base64_encode($b), '+/', '-_'), '='); }
 
-/** Certificats publics d'Access, gardés une heure dans storage. */
+/** Access public certificates, cached for one hour in storage. */
 function certs_access(bool $forcer = false): array
 {
     $f = APP_ROOT . '/storage/access-certs.json';
@@ -215,15 +215,15 @@ function certs_access(bool $forcer = false): array
 function jwt_access_valide(string $jwt, int $now, ?array $certs = null): bool
 {
     $p = explode('.', $jwt);
-    if (count($p) !== 3) return false; // technique
+    if (count($p) !== 3) return false; // technical
     try {
         $h = json_decode(b64u_dec($p[0]), true);
         $c = json_decode(b64u_dec($p[1]), true);
-        $sig = b64u_dec($p[2]); // technique
+        $sig = b64u_dec($p[2]); // technical
     } catch (Throwable) { return false; }
     if (!is_array($h) || !is_array($c) || ($h['alg'] ?? '') !== 'RS256' || empty($h['kid'])) return false;
     $certs ??= certs_access();
-    if (!isset($certs[$h['kid']])) { if (func_num_args() < 3) $certs = certs_access(true); if (!isset($certs[$h['kid']])) return false; } // technique
+    if (!isset($certs[$h['kid']])) { if (func_num_args() < 3) $certs = certs_access(true); if (!isset($certs[$h['kid']])) return false; } // technical
     if (openssl_verify($p[0] . '.' . $p[1], $sig, $certs[$h['kid']], OPENSSL_ALGO_SHA256) !== 1) return false;
     $aud = (array)($c['aud'] ?? []);
     if (!in_array(env('ACCESS_AUD'), $aud, true)) return false;
@@ -241,12 +241,12 @@ function demarrer_session(): void
     session_name('__Host-picsou');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
     ini_set('session.use_strict_mode', '1');
-    ini_set('session.gc_maxlifetime', (string)(86400 * reglage('session_max_jours'))); // technique
+    ini_set('session.gc_maxlifetime', (string)(86400 * reglage('session_max_jours'))); // technical
     session_start();
     $now = time();
     if (!empty($_SESSION['uid'])) {
-        $inactif = $now - (int)($_SESSION['vu'] ?? 0) > 3600 * reglage('session_inactivite_h'); // technique
-        $vieux = $now - (int)($_SESSION['depuis'] ?? 0) > 86400 * reglage('session_max_jours'); // technique
+        $inactif = $now - (int)($_SESSION['vu'] ?? 0) > 3600 * reglage('session_inactivite_h'); // technical
+        $vieux = $now - (int)($_SESSION['depuis'] ?? 0) > 86400 * reglage('session_max_jours'); // technical
         $sv = (int)q('SELECT session_v FROM usager WHERE id = 1')->fetchColumn();
         if ($inactif || $vieux || $sv !== (int)($_SESSION['sv'] ?? 0)) { $_SESSION = []; session_regenerate_id(true); }
     }
@@ -271,7 +271,7 @@ function csrf(): string
 }
 function champ_csrf(): string { return '<input type="hidden" name="_csrf" value="' . e(csrf()) . '">'; }
 
-/** Toute requête qui modifie : POST, jeton CSRF (champ ou en-tête X-CSRF) et Origin vérifiée quand elle est présente. */
+/** Any state-changing request: POST, CSRF token (form field or X-CSRF header) and Origin checked when present. */
 function verifier_csrf(): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') refuser(405, 'Méthode refusée.');
@@ -300,40 +300,40 @@ function json_sortie(array $d, int $code = 200): never
     exit;
 }
 
-/** Action sensible (page Sécurité) : authentification récente exigée. */
-function auth_recente(): bool { return time() - (int)($_SESSION['auth_le'] ?? 0) <= 60 * reglage('reconfirmer_min'); } // technique
+/** Sensitive action (Security page): recent authentication required. */
+function auth_recente(): bool { return time() - (int)($_SESSION['auth_le'] ?? 0) <= 60 * reglage('reconfirmer_min'); } // technical
 
-/* ---------------------------------------------------------------- Tentatives de connexion (par compte, pas par IP) */
+/* ---------------------------------------------------------------- Sign-in attempts (per account, not per IP) */
 
 function delai_connexion(): int
 {
-    // Seuls le mot de passe et la reconfirmation comptent : une clé d'accès ne se devine pas, et un échec de clé
-    // (n'importe qui peut en provoquer) ne doit jamais bloquer la connexion (R-01). Les échecs de clé restent notés pour le journal.
+    // Only the password and re-confirmation count: a passkey cannot be guessed, and a passkey failure
+    // (anyone can cause one) must never lock the sign-in (R-01). Passkey failures are still recorded for the log.
     $n = (int)q('SELECT COUNT(*) FROM tentatives WHERE ok = 0 AND methode IN (\'mdp\',\'reconfirmer\') AND le > COALESCE((SELECT MAX(le) FROM tentatives WHERE ok = 1 AND methode IN (\'cle\',\'mdp\',\'reconfirmer\')), \'1970-01-01\')')->fetchColumn();
     $seuil = reglage('echecs_avant_delai');
     if ($n < $seuil) return 0;
     $dernier = (string)q('SELECT MAX(le) FROM tentatives WHERE ok = 0 AND methode IN (\'mdp\',\'reconfirmer\')')->fetchColumn();
-    $attente = min(reglage('delai_max_s'), reglage('delai_base_s') * (2 ** min($n - $seuil, 16))); // technique
+    $attente = min(reglage('delai_max_s'), reglage('delai_base_s') * (2 ** min($n - $seuil, 16))); // technical
     $reste = strtotime($dernier . ' UTC') + $attente - time();
     return max(0, $reste);
 }
 
 function noter_tentative(string $methode, bool $ok, string $detail = ''): void
 {
-    // Sans autre détail : l'adresse d'où vient la tentative (celle du visiteur derrière Cloudflare), pour le journal des connexions (R-42).
+    // No other detail: the address the attempt comes from (the visitor's, behind Cloudflare), for the sign-in log (R-42).
     if ($detail === '') $detail = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
     q('INSERT INTO tentatives (le, methode, ok, detail) VALUES (?, ?, ?, ?)', [maintenant_utc(), $methode, $ok ? 1 : 0, mb_substr($detail, 0, 120)]);
     q('DELETE FROM tentatives WHERE le < UTC_TIMESTAMP() - INTERVAL ? DAY', [reglage('journal_connexions_jours')]);
 }
 
-/** Corps JSON d'une requête fetch. */
+/** JSON body of a fetch request. */
 function corps_json(): array
 {
-    $j = json_decode((string)($GLOBALS['__corps'] ?? file_get_contents('php://input')), true); // __corps : seulement les tests en ligne de commande
+    $j = json_decode((string)($GLOBALS['__corps'] ?? file_get_contents('php://input')), true); // __corps: command-line tests only
     return is_array($j) ? $j : [];
 }
 
-/** Jeton d'inscription valide de la session, ou null. */
+/** Valid registration token of the session, or null. */
 function jeton_inscription(): ?int
 {
     $id = (int)($_SESSION['inscription'] ?? 0);

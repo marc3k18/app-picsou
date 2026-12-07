@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// État de Picsou pour la synchro (outil MCP picsou_etat) : comptes suivis, dernier import, fenêtre à relire, format attendu.
-// Aucun montant de transaction n'est rendu : seulement ce qu'il faut pour préparer le fichier.
+// Picsou state for the sync (MCP tool picsou_etat): tracked accounts, last import, window to re-read, expected format.
+// No transaction amount is returned: only what is needed to prepare the file.
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../src/bootstrap.php';
 restore_exception_handler();

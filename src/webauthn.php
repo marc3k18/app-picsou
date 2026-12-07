@@ -2,19 +2,19 @@
 declare(strict_types=1);
 
 /*
- * Clés d'accès (WebAuthn) sans bibliothèque externe.
- * La cryptographie (vérification des signatures) est faite par OpenSSL.
+ * Passkeys (WebAuthn) without any external library.
+ * The cryptography (signature verification) is done by OpenSSL.
  */
 
-/* Repris de Tchin (revu le 25 novembre 2026 pour Picsou) : RP et origine viennent du fichier d'environnement,
- * un seul usager (id 1), table cles_acces. b64u_enc et b64u_dec sont dans bootstrap.php. */
-function wa_rp_id(): string { return (string)env('WA_RP_ID', 'picsou.kaifi.ca'); }
+/* Adapted from an earlier in-house app and reviewed for Picsou: RP and origin come from the environment file,
+ * a single user (id 1), table cles_acces. b64u_enc and b64u_dec live in bootstrap.php. */
+function wa_rp_id(): string { return (string)env('WA_RP_ID', 'picsou.example.com'); }
 function wa_origin(): string { return origine_attendue(); }
 function wa_ttl(): int { return (int)env('WA_DEFI_SECONDES', '180'); }
 
-/* ---------- CBOR (le minimum utile pour WebAuthn) ---------- */
+/* ---------- CBOR (the minimum needed for WebAuthn) ---------- */
 
-const CBOR_MAX_DEPTH = 8;   // technique : WebAuthn n'imbrique jamais plus de 3 ou 4 niveaux
+const CBOR_MAX_DEPTH = 8;   // technical: WebAuthn never nests more than 3 or 4 levels
 
 function cbor_decode(string $d, int &$o = 0, int $depth = 0): mixed
 {
@@ -27,7 +27,7 @@ function cbor_decode(string $d, int &$o = 0, int $depth = 0): mixed
         return match ($ai) { 20 => false, 21 => true, 22, 23 => null, default => throw new RuntimeException('CBOR simple non géré') };
     }
     $len = cbor_len($d, $o, $ai);
-    // Types 2 à 5 : chaque octet ou élément déclaré exige au moins un octet restant
+    // Types 2 to 5: each declared byte or item requires at least one remaining byte
     if ($mt >= 2 && $mt <= 5 && $len > strlen($d) - $o) throw new RuntimeException('CBOR tronqué');
     switch ($mt) {
         case 0: return $len;
@@ -50,10 +50,10 @@ function cbor_decode(string $d, int &$o = 0, int $depth = 0): mixed
     throw new RuntimeException('CBOR type non géré');
 }
 
-/** Message montré à l'usager : seulement ceux rédigés pour lui (RuntimeException de ce fichier). Le reste va au journal. */
+/** Message shown to the user: only those written for them (RuntimeException from this file). Everything else goes to the log. */
 function wa_error_message(Throwable $ex): string
 {
-    // PDOException hérite de RuntimeException : on l'exclut explicitement
+    // PDOException extends RuntimeException: exclude it explicitly
     if ($ex instanceof RuntimeException && !($ex instanceof PDOException)) return $ex->getMessage();
     error_log('Picsou clé d\'accès : ' . $ex::class . ' : ' . $ex->getMessage());
     return 'La clé d\'accès a été refusée. Réessaie.';
@@ -71,7 +71,7 @@ function cbor_len(string $d, int &$o, int $ai): int
     return $v;
 }
 
-/* ---------- Clé publique COSE vers PEM ---------- */
+/* ---------- COSE public key to PEM ---------- */
 
 function der_len(int $n): string
 {
@@ -87,7 +87,7 @@ function der_uint(string $b): string
     return der(0x02, $b);
 }
 
-/** Retourne [pem, alg]. */
+/** Returns [pem, alg]. */
 function cose_to_pem(array $k): array
 {
     $kty = $k[1] ?? null;
@@ -103,7 +103,7 @@ function cose_to_pem(array $k): array
     return ["-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n", $alg];
 }
 
-/* ---------- Données de l'authentificateur ---------- */
+/* ---------- Authenticator data ---------- */
 
 function wa_parse_auth_data(string $a): array
 {
@@ -147,7 +147,7 @@ function wa_take_challenge(string $purpose): string
     return $w['c'];
 }
 
-/* ---------- Enregistrement ---------- */
+/* ---------- Registration ---------- */
 
 function wa_register_options(): array
 {
@@ -161,11 +161,11 @@ function wa_register_options(): array
         'authenticatorSelection' => ['residentKey' => 'required', 'requireResidentKey' => true, 'userVerification' => 'required'],
         'excludeCredentials' => $exclude,
         'attestation' => 'none',
-        'timeout' => 60000, // technique
+        'timeout' => 60000, // technical
     ];
 }
 
-/** Champ texte reçu du navigateur. Un autre type (tableau, nombre) est refusé proprement au lieu de produire un avertissement PHP. */
+/** Text field received from the browser. Any other type (array, number) is cleanly refused instead of producing a PHP warning. */
 function wa_str(array $in, string $k): string
 {
     $v = $in[$k] ?? '';
@@ -191,22 +191,22 @@ function wa_register_verify(array $in, string $name): void
         [$id, $pem, $alg, $ad['signCount'], mb_substr($name ?: 'Clé d\'accès', 0, 80), maintenant_utc()]);
 }
 
-/* ---------- Connexion ---------- */
+/* ---------- Sign-in ---------- */
 
 function wa_login_options(): array
 {
-    return ['challenge' => wa_new_challenge('auth'), 'rpId' => wa_rp_id(), 'allowCredentials' => [], 'userVerification' => 'required', 'timeout' => 60000]; // technique : délai du navigateur en ms
+    return ['challenge' => wa_new_challenge('auth'), 'rpId' => wa_rp_id(), 'allowCredentials' => [], 'userVerification' => 'required', 'timeout' => 60000]; // technical: browser timeout in ms
 }
 
-/** Options pour reconfirmer l'usager connecté : seulement ses propres clés. */
+/** Options to re-confirm the signed-in user: only their own passkeys. */
 function wa_reauth_options(): array
 {
     $allow = array_map(fn($r) => ['type' => 'public-key', 'id' => $r['cred_id']], q('SELECT cred_id FROM cles_acces')->fetchAll());
-    return ['challenge' => wa_new_challenge('reauth'), 'rpId' => wa_rp_id(), 'allowCredentials' => $allow, 'userVerification' => 'required', 'timeout' => 60000]; // technique
+    return ['challenge' => wa_new_challenge('reauth'), 'rpId' => wa_rp_id(), 'allowCredentials' => $allow, 'userVerification' => 'required', 'timeout' => 60000]; // technical
 }
 
-/** Retourne l'id de l'usager si la clé est valide.
- * $purpose : 'auth' (connexion) ou 'reauth' (reconfirmation). $mustBe : la clé doit appartenir à cet usager. */
+/** Returns the user id if the passkey is valid.
+ * $purpose: 'auth' (sign-in) or 'reauth' (re-confirmation). $mustBe: the passkey must belong to this user. */
 function wa_login_verify(array $in, string $purpose = 'auth'): int
 {
     $challenge = wa_take_challenge($purpose);

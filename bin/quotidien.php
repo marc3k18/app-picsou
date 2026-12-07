@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-// Tâches quotidiennes de Picsou (cron, usager picsou) : bilan mensuel, ménage des fichiers d'import, veille de la synchro, alertes Home Assistant.
-// Usage : php bin/quotidien.php [--essai]   (--essai : affiche ce qui serait fait, n'envoie rien, n'écrit rien)
+// Picsou daily tasks (cron, picsou user): monthly summary, import file cleanup, sync watch, Home Assistant alerts.
+// Usage: php bin/quotidien.php [--essai]   (--essai: shows what would be done, sends nothing, writes nothing)
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../src/bootstrap.php';
 require __DIR__ . '/../src/donnees.php';
@@ -10,11 +10,11 @@ $essai = in_array('--essai', $argv, true);
 $auj = aujourdhui();
 $log = fn(string $m) => print(gmdate('Y-m-d H:i') . " $m\n");
 
-// 1. Bilan mensuel (fonction 16) : photo du mois précédent après le délai; version révisée si les chiffres ont changé depuis.
+// 1. Monthly summary (function 16): snapshot of the previous month after the delay; revised version if the figures changed since.
 $prec = periode_precedente(periode_mois($auj));
 [$pd, $pf] = periode_bornes($prec);
 $aDesDonnees = (int)q('SELECT COUNT(*) FROM lignes_comptees WHERE jour BETWEEN ? AND ?', [$pd, $pf])->fetchColumn() > 0;
-// Un mois sans aucune donnée n'a pas de bilan (un bilan à zéro serait faux, pas vide).
+// A month without any data has no summary (a zero summary would be wrong, not empty).
 if ($aDesDonnees && jours_entre($pf, $auj) >= reglage('bilan_delai_jours')) {
     $d = bilan_donnees($prec);
     $json = json_encode($d, JSON_UNESCAPED_UNICODE);
@@ -28,13 +28,13 @@ if ($aDesDonnees && jours_entre($pf, $auj) >= reglage('bilan_delai_jours')) {
     }
 }
 
-// 2. Ménage : fichiers d'import plus vieux que la rétention.
-$lim = time() - 86400 * reglage('imports_retention_jours'); // technique : secondes par jour
+// 2. Cleanup: import files older than the retention period.
+$lim = time() - 86400 * reglage('imports_retention_jours'); // technical : secondes par jour
 foreach (glob(APP_ROOT . '/storage/imports/*.json') ?: [] as $f) {
     if (filemtime($f) < $lim) { if (!$essai) unlink($f); $log('effacé ' . basename($f)); }
 }
 
-// 2 b. Tables qui grossissent (R-40) : imports refusés et alertes envoyées plus vieux que la conservation. journal_modifs et historique : jamais.
+// 2 b. Growing tables (R-40): refused imports and sent alerts older than the retention period. journal_modifs and historique: never.
 foreach (['imports_refuses' => 'import(s) refusé(s)', 'alertes_envoyees' => 'alerte(s) envoyée(s)'] as $table => $quoi) {
     $n = (int)q("SELECT COUNT(*) FROM $table WHERE le < UTC_TIMESTAMP() - INTERVAL ? DAY", [reglage('purge_jours')])->fetchColumn();
     if ($n === 0) continue;
@@ -42,7 +42,7 @@ foreach (['imports_refuses' => 'import(s) refusé(s)', 'alertes_envoyees' => 'al
     $log(($essai ? 'serait effacé : ' : 'effacé : ') . "$n $quoi de plus de " . reglage('purge_jours') . ' jours');
 }
 
-// 3. Alertes Home Assistant (fonction 17) : appel sortant seulement, une alerte par sujet et par jour.
+// 3. Home Assistant alerts (function 17): outgoing call only, one alert per topic per day.
 $url = (string)env('HA_WEBHOOK_URL', '');
 if (reglage('ha_actif') && $url !== '') {
     $a = accueil($auj);
@@ -60,7 +60,7 @@ if (reglage('ha_actif') && $url !== '') {
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode(['titre' => 'Picsou', 'message' => $msg], JSON_UNESCAPED_UNICODE)]);
         curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $ok = $code >= 200 && $code < 300; // technique : codes HTTP de succès
+        $ok = $code >= 200 && $code < 300; // technical: HTTP success codes
         q('INSERT INTO alertes_envoyees (cle, le, ok, detail) VALUES (?, UTC_TIMESTAMP(), ?, ?)', [$k, $ok ? 1 : 0, "HTTP $code"]);
         $log("alerte $msg : HTTP $code");
     }

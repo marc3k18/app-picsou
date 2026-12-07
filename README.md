@@ -1,102 +1,157 @@
 # Picsou
 
-Picsou est l'application de budget de Marc, au jour le jour : l'argent disponible aujourd'hui, ce qui sort et entre d'ici la prochaine entrée,
-des enveloppes (Épicerie, Essence, etc.) et une vue claire de ce qui entre et de ce qui sort.
-Application web installable sur Android, PHP sans cadriciel et sans Composer, comme Tchin. Un seul usager.
+[![CI](https://github.com/marc3k18/app-picsou/actions/workflows/ci.yml/badge.svg)](https://github.com/marc3k18/app-picsou/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Contexte technique
+Picsou is a self-hosted, single-user budgeting web app built around one question: **how much can I spend today?**
 
-| Élément | Valeur |
+It shows the money available today, what goes out and comes in until the next paycheque, envelope budgets
+(groceries, gas, and so on), and a clear monthly picture of income and spending. It is an installable web app (PWA)
+designed for an Android phone first, with a desktop layout.
+
+The user interface is in **French (Canada)**. The code, comments and documentation are in English.
+
+## Features
+
+- **Available today**: balances of the included accounts, plus manual entries not yet seen at the bank, minus known
+  outflows until the next income, minus (optionally) what the envelopes will spend until then.
+- **Envelopes** with automatic carry-over, a per-day amount and a pace gauge.
+- **Quick entry** from the phone (debit, credit or cash), with double-tap protection and offline drafts.
+- **Bank sync** through a strict JSON importer: full validation, per-window counts, balance reconciliation,
+  a safeguard against mass disappearances, and exact undo.
+- **Matching** of manual entries with bank lines, and **pairing** of transfers between tracked accounts.
+- **Month views**: cash flow (Sankey), income, upcoming recurrences, trends, debts, net worth and investments.
+- **Security**: passkeys (WebAuthn, no external library), long backup password, CSRF on every change,
+  strict CSP with no inline script, optional Cloudflare Access verification.
+
+## Tech stack
+
+| Part | Choice |
 |---|---|
-| Web | Apache 2.4 sur 127.0.0.1:8080 seulement. Vhost `picsou.interne` (nom interne) tant que Cloudflare Access n'est pas en place |
-| PHP | 8.6 FPM, pool `picsou` (open_basedir, disable_functions, sessions dans /var/lib/php/sessions-picsou) |
-| Base | MariaDB 12.3, base `picsou`, compte `picsou`@`localhost` limité à SELECT, INSERT, UPDATE, DELETE, LOCK TABLES (aucun DDL) |
-| Code | `/var/www/picsou` (dépôt git, root:picsou, 640/750). Écriture seulement dans `storage/` |
-| Secrets | `/etc/picsou/picsou.env` (640 root:picsou) : base, mode d'accès, Cloudflare Access, CSP, webhook Home Assistant |
-| Dépendances | Aucune, sauf ECharts 6.1.0 (fichier minifié officiel, intégrité sha512 vérifiée, `public/vendor/`). Polices Inter et Space Grotesk locales |
+| Language | PHP 8.3 or later (runs on 8.6 in production, CI on 8.3), no framework, no Composer |
+| Database | MariaDB 10.11 or later (developed on 12.3) |
+| Web server | Apache 2.4 with PHP-FPM (see `deploy/`) |
+| Front end | Plain JavaScript and CSS, [Apache ECharts](https://echarts.apache.org/) 6.1.0 for charts |
+| Dependencies | None besides ECharts (official minified build) and locally served fonts |
 
-## Carte du code
+## Repository layout
 
-| Fichier | Rôle |
+| Path | Role |
 |---|---|
-| `public/index.php` | Point d'entrée : /sante, Cloudflare Access, session, CSRF, puis les routes |
-| `src/bootstrap.php` | env(), db(), q(), reglage() (seule lecture des réglages), session, CSRF, en-têtes, jeton Access, tentatives |
-| `src/calculs.php` | Calculs purs, sans base : montants, calendrier, enveloppes, report, projection, récurrences, jumelage, Sankey, rapprochement, dettes |
-| `src/donnees.php` | Lecture pour les écrans. Toutes les sommes passent par la vue `lignes_comptees`. Lectures groupées (Accueil en 13 requêtes) |
-| `src/ecritures.php` | Écritures : saisie, solde vu à la banque, relevé de placement, budget (`enregistrer_budget`), validation des réglages |
-| `src/import.php` | Importeur (validation, empreintes, quarantaine, disparues et garde-fou, rapprochement, annulation), appariement des virements, jumelage |
-| `src/vues.php` | Gabarit, barre de navigation, composants (`champ`, `cache`, `case_cocher`, `options`, `pastille`, `nav_mois`), courbe SVG |
-| `src/vues_admin.php` | Formulaires des Réglages, une fonction par formulaire, un champ par ligne |
-| `src/webauthn.php` | Clés d'accès, repris de Tchin et revu (RP et origine depuis l'environnement, crossOrigin refusé) |
-| `src/routes/*.php` | connexion, accueil (Aujourd'hui, Plus, Journal), enveloppes, saisie, transactions (À classer, Mouvements à confirmer), mois (`/mois` : Flux, Entrées, À venir, Tendances; `/avoir` : Valeur nette, Dettes, Placements; anciennes adresses en 303), admin (Réglages) |
-| `bin/essais.sh` | Essais du code dans la copie de travail (syntaxe, tests sur une base d'essai neuve, versions, valeurs codées en dur), lancés par `projet-git commit` et `projet-git publier` |
-| `bin/verifier.sh` | Vérification de l'application en ligne, lancée par `projet-git publier` après la publication (en root) : doit finir par « Tout est beau. ». N'applique jamais de migration sur `picsou` : il échoue s'il en reste une en attente. Écrit une session de test dans le dossier de sessions de production, supprimée à la sortie (trap) |
-| `bin/migrer.sh` | Migrations en root, avec registre et somme de contrôle |
-| `bin/importer.php` | Importeur en ligne de commande (usager picsou). Appelé par l'outil MCP `picsou_deposer_import` |
-| `bin/reclasser.php`, `bin/apparier.php` | Reclasser l'historique avec les règles, apparier les virements de l'historique. Toujours `--essai` d'abord (usager picsou) |
-| `bin/etat.php` | État pour la synchro (outil MCP `picsou_etat`) |
-| `bin/lien-inscription.php` | Lien d'inscription à usage unique (première clé d'accès, mot de passe de secours) |
-| `bin/quotidien.php` | Cron : bilan mensuel, ménage des imports, purge des imports refusés et des alertes (`purge_jours`), alertes Home Assistant. `--essai` : annonce sans rien faire |
-| `bin/sauvegardes.sh` | Cron root : copies hebdomadaires (4) et mensuelles (6) du dump quotidien; chiffrement `age` vers l'extérieur, inactif tant que `SAUVEGARDE_CLE_AGE` et `SAUVEGARDE_DESTINATION` sont vides |
-| `bin/nombres.php` | Contrôle « aucune valeur codée en dur » |
-| `db/migrations/` | 0001 schéma, 0002 réglages, 0003 à 0005 placements et classement Hunch, 0006 à 0018 corrections (réglages, appariement, clés étrangères, objectif d'épargne, réglages avancés). Ne jamais modifier une migration appliquée. `db/depart.sql` : données de départ (une seule fois) |
-| `tests/` | run.php (calculs), integration.php (importeur, jumelage, restauration), ecrans.php (écrans en action) |
-| `deploy/` | Copies de référence : vhost, pool, cron (dont le ménage des sessions), logrotate, outil MCP |
-| `public/app.css` | Jetons en tête (tailles `--t-1` à `--t-6`, rayons `--r-1` à `--r-3`, espacements `--e-1` à `--e-5`), couleurs en `light-dark()`, puis composants. Le dernier bloc (« R-43 ») est l'identité « le registre » : le retirer redonne l'apparence d'avant |
+| `public/index.php` | Entry point: `/sante` health check, access mode, session, CSRF, then routes |
+| `src/bootstrap.php` | `env()`, `db()`, `q()`, `reglage()` (the only settings reader), session, CSRF, headers, Access token, sign-in attempts |
+| `src/calculs.php` | Pure calculations with no database access: amounts, calendar, envelopes, projection, recurrences, matching, Sankey, debts |
+| `src/donnees.php` | Reads for the screens. Every sum goes through the `lignes_comptees` view |
+| `src/ecritures.php` | Writes: manual entries, balances seen at the bank, investment statements, budgets, settings validation |
+| `src/import.php` | Importer (validation, fingerprints, quarantine, disappearance safeguard, reconciliation, undo), transfer pairing, matching |
+| `src/vues.php`, `src/vues_admin.php` | Layout and HTML components; administration forms |
+| `src/webauthn.php` | Passkeys (CBOR, COSE to PEM, signature checks with OpenSSL) |
+| `src/routes/*.php` | One file per screen group: sign-in, home, envelopes, entry, transactions, month, administration |
+| `src/changelog.php` | In-app changelog (user-facing, in French) and `APP_VERSION` |
+| `bin/` | Command-line tools: importer, migrations, daily cron, backups, reclassification, test runner, live checks |
+| `db/migrations/` | Ordered SQL migrations, checksummed by `bin/migrer.sh` |
+| `db/depart.sql` | Example seed data (fictional), applied once on a fresh database |
+| `deploy/` | Reference configuration: Apache vhost, PHP-FPM pool, cron, logrotate, environment file example, MCP tool |
+| `tests/` | `run.php` (pure calculations), `integration.php` (importer, matching, restore), `ecrans.php` (screens in action) |
+| `docs/` | Security review and other design notes |
 
-## Règles de calcul
+### A note on naming
 
-- Disponible aujourd'hui = soldes des comptes inclus (chèques), plus les saisies pas encore à la banque, moins les sorties connues d'ici la prochaine entrée, moins (réglage) ce que les enveloppes vont dépenser d'ici là. L'épargne est montrée à côté.
-- Prochaine entrée : la première entrée attendue d'au moins `entree_horizon_min_cents` (500 $). Une plus petite reste dans la courbe et dans « Entre », mais ne ferme pas la période.
-- Une sortie en retard (pas vue à la banque) reste retranchée pendant `retard_garde_jours` (14 jours).
-- Saisie « Débit » ou « Crédit » : sans compte choisi, elle prend `saisie_compte_debit` ou `saisie_compte_credit`; une saisie par débit baisse donc le disponible tout de suite. Une saisie par carte restée seule après une synchro est une « saisie sans ligne de banque » (page Saisie, Aujourd'hui).
-- Virements et paiements : les deux jambes entre comptes suivis sont appariées (`lien_virement_id`, chacune vers l'autre; montants opposés, comptes différents, `virement_fenetre_jours`, candidat unique dans les deux sens). Une jambe seule plus vieille que la fenêtre va dans « Mouvements à confirmer » (À classer); la décision de Marc est gardée (`mouvement_confirme`) et n'est jamais refaite par `bin/reclasser.php`.
-- Flux : un versement vers un compte de type prêt (jambe appariée) compte en sortie, sous « Remboursement de prêts ». Les paiements de carte de crédit restent exclus (les achats sont comptés sur la carte).
-- Un dépôt positif dans un compte chèques ou épargne, sans catégorie Hunch « Income », est proposé comme revenu, à confirmer; la règle de repli par catégorie Hunch ne s'y applique pas.
-- Comptant du mois : retraits reconnus par `retrait_motifs` contre dépenses saisies comptant. Un repère seulement, aucun calcul n'en dépend.
-- Un doute (compte non concilié, connexion bancaire en panne, aucun solde, aucune entrée attendue) remplace le chiffre par « non concilié ».
-- Enveloppe : disponible = budget de la période + report + ajustements et transferts; reste = disponible moins dépensé. Le report se recalcule toujours, il n'est jamais stocké. Le budget (table `budget`) est la seule source du prévu.
-- Montant par jour = reste divisé par les jours restants (aujourd'hui compris), arrondi vers le bas. Reste négatif : dépassement affiché.
-- États : attention à 10 points d'avance sur le temps écoulé, trop vite à 25 (réglages).
-- Une transaction compte si elle est active et comptée (vue `lignes_comptees`). En attente, disparue, en quarantaine, ignorée ou absorbée par un jumelage : ne compte pas. Virements et paiements de carte : ni dépense ni revenu.
-- Une enveloppe est une catégorie du groupe « enveloppe » (sortir la catégorie du groupe la retire, sans perdre son budget).
-- Jumelage : la ligne de la banque fait foi pour le montant; la saisie donne l'enveloppe, la note et la date d'achat. Automatique seulement si tout concorde et qu'il n'y a qu'un candidat dans les deux sens. Comptant jamais jumelé. Pourboire et groupes : proposés seulement.
+Picsou was written in French, and the domain vocabulary is French throughout the database schema and the
+PHP identifiers (`comptes` = accounts, `enveloppes` = envelopes, `saisie` = manual entry, `jumelage` = matching,
+`reglage` = setting, `recurrence` = recurring item). Renaming them would require schema migrations on existing
+installations, so they are kept as they are. See the [glossary](docs/glossary.md).
 
-## Synchro
+## Getting started
 
-Un seul chemin : l'outil MCP `picsou_deposer_import` écrit dans `storage/imports` et lance `bin/importer.php` sous l'usager picsou.
-Format : voir l'en-tête de `src/import.php`. Le fichier est refusé en entier (rien d'écrit) s'il est invalide, si le nombre ou la somme
-d'une fenêtre ne concorde pas avec ce que Hunch annonce, ou si plus de `import_disparues_max_pct` (20 %) des lignes déjà connues disparaîtraient.
-Les comptes portent encore un identifiant provisoire `csv:` : saisir le vrai `accountId` de Hunch dans Réglages, Comptes avant la première synchro. Même fichier deux fois : aucun effet. Annuler : Administration, Données.
+Requirements: PHP 8.3+ with `pdo_mysql`, `mbstring`, `openssl` and Argon2id password hashing; MariaDB; Apache with PHP-FPM; `node`
+(only to syntax-check the JavaScript in the test suite).
 
-## Publier un changement
+1. Clone the repository to `/var/www/picsou` and create a `picsou` system user and group.
+2. Create the database and an application account limited to `SELECT, INSERT, UPDATE, DELETE, LOCK TABLES`.
+3. Apply the migrations as root: `bash bin/migrer.sh picsou`.
+4. Optionally load the example data once: `mariadb picsou < db/depart.sql`, then adapt it in the app (Réglages).
+5. Copy `deploy/picsou.env.example` to `/etc/picsou/picsou.env` (root:picsou, mode 640) and fill it in.
+6. Install the reference configuration from `deploy/` (Apache vhost, PHP-FPM pool, cron, logrotate), adapting host names.
+7. Create the first passkey with a single-use link: `runuser -u picsou -- php bin/lien-inscription.php`.
 
-Règle commune à tous les projets du serveur : `/opt/kaifi/README.md`, section « Git, la règle ». On ne modifie jamais un fichier directement dans `/var/www/picsou`.
+Only `storage/` must be writable by the `picsou` user. Everything else is read-only for the app.
 
-1. Ouvrir la copie de travail : `/opt/kaifi/bin/projet-git travail picsou`, puis éditer dans `/root/travail/picsou` (root).
-2. Si `public/app.js` ou `public/app.css` change : monter `APP_VERSION` dans `src/changelog.php` (les adresses portent `?v=APP_VERSION`) et mettre la même version dans `public/sw.js` (`CACHE` et `STATIC`).
-3. Ajouter l'entrée au journal (`src/changelog.php`), en français simple, sans tiret long ni moyen.
-4. Un commit par étape : `/opt/kaifi/bin/projet-git commit picsou "message"`. Il lance `bin/essais.sh` (toute nouvelle migration y passe sur `picsou_essai`) et ne valide rien si un essai échoue.
-5. Mettre en production : `/opt/kaifi/bin/projet-git publier picsou`. Il relance les essais, publie, remet les permissions (root:picsou, fichiers en 640, dossiers en 750), lance `bash bin/verifier.sh` (doit finir par « Tout est beau. ») et pose l'étiquette `v` suivie de la version si elle a monté. Revenir en arrière : `/opt/kaifi/bin/projet-git retour picsou`.
-6. Nouvelle migration : après accord de Marc, `/opt/kaifi/bin/projet-git publier picsou --migrations` fait un dump de la base, publie, puis lance `bin/migrer.sh picsou`.
+## Running the tests
 
-## Mise en ligne (en attente)
+The test suite needs a local MariaDB reachable as root through the socket. It creates and drops throwaway
+databases (`picsou_essai`, `picsou_essai_restauration`) and never touches the real `picsou` database.
 
-1. Créer l'application Cloudflare Access sur picsou.kaifi.ca (courriel de Marc seulement), noter l'audience (AUD) et le domaine d'équipe.
-2. Dans `/etc/picsou/picsou.env` : `ACCESS_EQUIPE=<équipe>.cloudflareaccess.com`, `ACCESS_AUD=<aud>`, `ACCES_MODE=cloudflare`.
-3. Dans le vhost : `ServerName picsou.kaifi.ca` (garder `ServerAlias picsou.interne` n'est pas utile en mode cloudflare). `apache2ctl configtest && systemctl reload apache2`.
-4. Tester : sans jeton, 403; avec Access, la page de connexion. Puis le lien d'inscription.
-5. Désactiver Rocket Loader et toute injection de script de Cloudflare sur ce nom.
+```sh
+sudo bash bin/essais.sh
+```
 
-## Licence
+It checks PHP and JavaScript syntax, replays every migration on an empty database, runs the unit, integration
+and screen tests, checks version consistency, and verifies that no numeric value is hard-coded in `src/`
+(settings live in the database). It ends with `All tests passed.`
 
-Logiciel privé de Marc (marc3k18). Tous droits réservés : voir `LICENSE`.
+After a deployment, `sudo bash bin/verifier.sh` checks the live instance (smoke tests against the local Apache,
+headers, CSP, CSRF, pending migrations). It ends with `All good.`
 
-Composants de tiers inclus dans le dépôt :
+## Calculation rules
 
-| Composant | Fichier | Licence |
+- **Available today** = balances of included accounts (chequing), plus manual entries not yet at the bank, minus known
+  outflows until the next income, minus (setting) what envelopes will spend until then. Savings are shown alongside.
+- **Next income**: the first expected income of at least `entree_horizon_min_cents`. A smaller one stays in the curve
+  but does not close the period.
+- An **overdue outflow** (not yet seen at the bank) stays deducted for `retard_garde_jours` days.
+- **Debit or credit entries** without an account use `saisie_compte_debit` or `saisie_compte_credit`; a debit entry
+  lowers the available amount immediately.
+- **Transfers and payments**: both legs between tracked accounts are paired (`lien_virement_id`; opposite amounts,
+  different accounts, `virement_fenetre_jours`, single candidate both ways). A lone leg older than the window goes to
+  "Mouvements à confirmer"; the user's decision is kept and never redone by `bin/reclasser.php`.
+- **Cash flow**: a payment to a loan account counts as an outflow ("Remboursement de prêts"). Credit card payments are
+  excluded (purchases are counted on the card).
+- A positive deposit into a chequing or savings account without an "Income" category from the bank feed is proposed
+  as income, to be confirmed.
+- Any doubt (unreconciled account, broken bank connection, no balance, no expected income) replaces the figure with
+  "non concilié" (not reconciled).
+- **Envelope**: available = period budget + carry-over + adjustments and transfers; remaining = available minus spent.
+  The carry-over is always recomputed, never stored. The `budget` table is the only source of planned amounts.
+- **Per-day amount** = remaining divided by days left (today included), rounded down.
+- **Pace states**: "attention" at 10 points ahead of elapsed time, "trop vite" at 25 (settings).
+- A transaction counts if it is active and counted (`lignes_comptees` view). Pending, disappeared, quarantined,
+  ignored or absorbed by a match: it does not count. Transfers and card payments are neither spending nor income.
+- **Matching**: the bank line is authoritative for the amount; the manual entry gives the envelope, the note and the
+  purchase date. Automatic only if everything agrees and there is a single candidate both ways. Cash is never matched.
+
+## Bank sync
+
+A single path: an MCP tool (`deploy/mcp-picsou_outils.py`) drops a JSON file in `storage/imports` and runs
+`bin/importer.php` as the `picsou` user. The format is documented at the top of `src/import.php`. The file is refused
+as a whole (nothing written) if it is invalid, if a window's count does not match what the bank feed announces, or if
+more than `import_disparues_max_pct` of known lines would disappear. Importing the same file twice has no effect.
+An import can be undone from Administration, Données.
+
+## Making changes
+
+- Never edit an applied migration: `bin/migrer.sh` refuses to run if a checksum changed. Add a new numbered file.
+- If `public/app.js` or `public/app.css` changes, bump `APP_VERSION` in `src/changelog.php`, add a changelog entry,
+  and use the same version in `public/sw.js` (`CACHE` and `STATIC`). `bin/essais.sh` checks this.
+- No numbers in `src/`: add a setting (migration) or mark a calendar or format fact with a `// technical` comment.
+- No en or em dashes in the code or docs (checked).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability, and [docs/security-review.md](docs/security-review.md)
+for the design review.
+
+## License
+
+Picsou is released under the [MIT License](LICENSE).
+
+Third-party components included in this repository keep their own licenses:
+
+| Component | Files | License |
 |---|---|---|
 | Apache ECharts 6.1.0 | `public/vendor/echarts-6.1.0.min.js` | Apache License 2.0 |
-| Inter (police) | `public/polices/inter-*.woff2` | SIL Open Font License 1.1 |
-| Space Grotesk (police) | `public/polices/space-grotesk-*.woff2` | SIL Open Font License 1.1 |
-| Archivo (police) | `public/polices/archivo-latin.woff2` | SIL Open Font License 1.1 |
+| Inter (font) | `public/polices/inter-*.woff2` | SIL Open Font License 1.1 |
+| Space Grotesk (font) | `public/polices/space-grotesk-*.woff2` | SIL Open Font License 1.1 |
+| Archivo (font) | `public/polices/archivo-latin.woff2` | SIL Open Font License 1.1 (`public/polices/ARCHIVO-OFL.txt`) |

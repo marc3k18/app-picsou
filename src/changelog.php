@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Journal des changements, écrit pour Marc. La plus récente en tête. APP_VERSION doit concorder (bin/verifier.sh).
+// Changelog shown in the app (user-facing, in French). Most recent first. APP_VERSION must match (bin/verifier.sh).
 const APP_VERSION = '0.12.0';
 const JOURNAL = [
     ['0.12.0', '2026-11-26', [
@@ -94,7 +94,7 @@ const JOURNAL = [
         'Nouveau dans Administration, Comptes : « Solde vu à la banque » pour vérifier le calcul d\'un compte. Un écart veut dire qu\'il manque une transaction.',
     ]],
     ['0.9.1', '2026-11-25', [
-        'Picsou est joignable sur picsou.kaifi.ca, protégé par ta clé d\'accès et ton mot de passe de secours (sans Cloudflare Access pour l\'instant).',
+        'Picsou est joignable sur son adresse publique, protégé par ta clé d\'accès et ton mot de passe de secours (sans Cloudflare Access pour l\'instant).',
         'Correction : les formulaires (dont le mot de passe de secours) étaient refusés avec « Origine refusée » sur le cellulaire.',
     ]],
     ['0.9.0', '2026-11-25', [

@@ -1,8 +1,8 @@
-# Picsou (copie de référence de /etc/cron.d/picsou)
-# Tâches quotidiennes (bilan mensuel, ménage des imports, alertes Home Assistant) : 5 h 17, usager picsou.
+# Picsou (reference copy of /etc/cron.d/picsou)
+# Daily tasks (monthly summary, import cleanup, Home Assistant alerts): 5:17, picsou user.
 17 5 * * * picsou cd /var/www/picsou && php bin/quotidien.php >> /var/log/picsou-quotidien.log 2>&1
-# Copies hebdomadaires et mensuelles du dump : 4 h 07, après le dump de 2 h 40 (root, lecture de /var/backups).
+# Weekly and monthly copies of the dump: 4:07, after the 2:40 dump (root, reads /var/backups).
 7 4 * * * root /var/www/picsou/bin/sauvegardes.sh >> /var/log/picsou-sauvegardes.log 2>&1
-# Ménage des sessions de plus de 7 jours (durée maximum d'une session) : 5 h 47, usager picsou (R-17).
-# Le nettoyeur de Debian ne lit pas le dossier du pool picsou, et session.gc_probability vaut 0.
+# Cleanup of sessions older than 7 days (maximum session lifetime): 5:47, picsou user (R-17).
+# Debian's session cleaner does not read the picsou pool's folder, and session.gc_probability is 0.
 47 5 * * * picsou find /var/lib/php/sessions-picsou -name 'sess_*' -type f -mmin +10080 -delete

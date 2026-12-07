@@ -1,6 +1,6 @@
-/* Picsou : styles. Jetons en tête (couleurs, tailles, rayons, espacements), puis composants, sans doublon (R-24).
-   Couleurs : un seul jeu de valeurs, light-dark() choisit selon color-scheme (clair, sombre, ou celui du cellulaire en mode auto).
-   Les noms --encre, --doux, --or, --sarcelle, --orange, --ligne et --carte sont lus par app.js : ne pas les renommer. */
+/* Picsou: styles. Tokens first (colours, sizes, radii, spacing), then components, without duplicates (R-24).
+   Colours: a single set of values, light-dark() picks according to color-scheme (light, dark, or the phone's own in auto mode).
+   The names --encre, --doux, --or, --sarcelle, --orange, --ligne and --carte are read by app.js: do not rename them. */
 @font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(/polices/inter-400.woff2) format('woff2'); }
 @font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url(/polices/inter-500.woff2) format('woff2'); }
 @font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(/polices/inter-600.woff2) format('woff2'); }
@@ -9,12 +9,12 @@
 @font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: swap; src: url(/polices/space-grotesk-700.woff2) format('woff2'); }
 
 :root {
-  /* Tailles de texte, rayons, espacements : aucune autre valeur dans la feuille. */
+  /* Text sizes, radii, spacing: no other values anywhere in the sheet. */
   --t-1: 12px; --t-2: 14px; --t-3: 16px; --t-4: 20px; --t-5: 28px; --t-6: 44px;
   --r-1: 6px; --r-2: 14px; --r-3: 999px;
   --e-1: 4px; --e-2: 8px; --e-3: 12px; --e-4: 16px; --e-5: 24px;
   --titres: 'Space Grotesk', Inter, sans-serif; --texte: Inter, system-ui, sans-serif;
-  /* Couleurs : light-dark(clair, sombre). */
+  /* Colours: light-dark(light, dark). */
   --fond: light-dark(#F5F3EE, #0B1320); --carte: light-dark(#FFFFFF, #141E2E); --encre: light-dark(#18202E, #E8EBF0);
   --doux: light-dark(#5B6474, #A5AFBF); --ligne: light-dark(#E4E0D6, #263247); --bordure: var(--ligne);
   --or: light-dark(#8F5F17, #E0A84A); --or-vif: #B7791F; --sarcelle: light-dark(#0F766E, #4FC2B5); --orange: light-dark(#C2410C, #FF8A5C);
@@ -125,7 +125,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .tx-d { font-weight: 600; white-space: nowrap; }
 .tx-d.plus { color: var(--sarcelle); }
 .proposition { padding: var(--e-3) 0; }
-/* Tableau : une seule définition. Les colonnes de montants portent la classe « num » (alignées à droite). */
+/* Table: a single definition. Amount columns carry the "num" class (right-aligned). */
 .tableau { width: 100%; border-collapse: collapse; font-size: var(--t-2); margin: var(--e-2) 0; font-variant-numeric: tabular-nums; }
 .tableau th { text-align: left; font-weight: 600; color: var(--doux); padding: var(--e-1) var(--e-2) var(--e-1) 0; border-bottom: 1px solid var(--ligne); }
 .tableau td { padding: var(--e-2) var(--e-2) var(--e-2) 0; border-bottom: 1px solid var(--ligne); vertical-align: top; }
@@ -157,7 +157,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .accueil-connexion img { border-radius: var(--r-2); }
 .secours { width: 100%; text-align: left; }
 
-/* En-tête commun et onglets en haut, comme Tchin (0.12.0). L'onglet actif est souligné en laiton. */
+/* Shared header and tabs at the top (0.12.0). The active tab is underlined in brass. */
 .haut { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); max-width: 560px; margin: 0 auto; padding: calc(var(--e-3) + env(safe-area-inset-top)) var(--e-4) var(--e-2); }
 .marque { display: flex; align-items: center; gap: var(--e-2); color: var(--encre); text-decoration: none; font-family: var(--titres); font-weight: 700; font-size: var(--t-4); }
 .barre { display: flex; max-width: 560px; margin: 0 auto; padding: 0 var(--e-2); border-bottom: 1px solid var(--bordure); }
@@ -166,7 +166,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: var(--r-3); background: var(--or-vif); color: #021728; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px var(--ombre); }
 .fab .icone { width: 26px; height: 26px; stroke-width: 2.6; }
 
-/* Menu du compte : initiale dans un rond, liste avec icônes. */
+/* Account menu: initial in a circle, list with icons. */
 .menu-compte { position: relative; }
 .menu-compte summary { display: flex; align-items: center; gap: var(--e-1); list-style: none; cursor: pointer; padding: 2px; border-radius: var(--r-3); }
 .menu-compte summary::-webkit-details-marker { display: none; }
@@ -181,11 +181,11 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .menu-compte .dd form { border-top: 1px solid var(--ligne); margin: var(--e-1) 0 0; padding-top: var(--e-1); }
 .menu-compte .dd form button { color: var(--doux); }
 
-/* Titres de section avec icône */
+/* Section titles with an icon */
 .t-ic { display: flex; align-items: center; gap: var(--e-2); }
 .t-ic .icone { flex: none; width: 20px; height: 20px; color: var(--doux); }
 
-/* Placements : barres classées d'une seule couleur, tableau des périodes. */
+/* Investments: ranked bars in a single colour, table of periods. */
 .rangs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
 .rang-tete { display: flex; justify-content: space-between; gap: var(--e-3); font-size: var(--t-2); }
 .rang-tete strong { white-space: nowrap; }
@@ -194,7 +194,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .rang-barre > div.negatif { background: var(--orange); }
 .petit-graphique { height: 170px; margin: var(--e-2) 0; }
 
-/* Navigation regroupée (R-23) : sous-onglets du Mois, lignes de registre, liste « À faire ». */
+/* Grouped navigation (R-23): Month sub-tabs, ledger rows, "À faire" (to do) list. */
 h2.section { margin: var(--e-3) 0 0; font-size: var(--t-3); }
 .onglets { display: flex; gap: var(--e-1); overflow-x: auto; }
 .onglets a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: var(--e-2) var(--e-3); border-radius: var(--r-3);
@@ -208,7 +208,7 @@ h2.section { margin: var(--e-3) 0 0; font-size: var(--t-3); }
 .registre.liens a::after { content: '›'; color: var(--doux); font-size: var(--t-4); }
 .registre.liens a.urgent { color: var(--orange); }
 
-/* Ordinateur (R-25, 0.12.0) : onglets en haut comme sur le cellulaire, contenu sur 1 040 px en grille 720 + 320, bouton d'ajout avec son libellé en bas à droite. */
+/* Desktop (R-25, 0.12.0): tabs at the top as on the phone, content on 1040 px in a 720 + 320 grid, add button with its label at the bottom right. */
 .fab-texte { display: none; }
 @media (min-width: 900px) {
   .haut, .barre { max-width: 1040px; }
@@ -228,16 +228,16 @@ h2.section { margin: var(--e-3) 0 0; font-size: var(--t-3); }
 }
 
 /* ======================================================================================================
-   R-43 : identité « le registre » (05_AUDIT_UI_UX, section 8.2). Bloc à part, en dernier : retirer ce bloc
-   (et la police archivo-latin.woff2) suffit pour revenir à l'apparence d'avant. Contrastes vérifiés : 4,5 pour 1
-   au moins pour tout texte, en clair et en sombre.
-   Police : Archivo variable (largeur et graisse), sous-ensemble latin officiel de Google Fonts, licence OFL (polices/ARCHIVO-OFL.txt).
+   R-43: "le registre" (the ledger) visual identity. A separate block, last: removing this block
+   (and the archivo-latin.woff2 font) is enough to return to the previous look. Contrast checked: at least 4.5 to 1
+   for all text, in light and dark.
+   Font: Archivo variable (width and weight), official Google Fonts latin subset, OFL licence (polices/ARCHIVO-OFL.txt).
    ====================================================================================================== */
 @font-face { font-family: Archivo; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
   src: url(/polices/archivo-latin.woff2) format('woff2'); }
 :root {
   --titres: Archivo, system-ui, sans-serif; --texte: Archivo, system-ui, sans-serif;
-  /* Papier, feuille, encre; rouge comptable (dépassé, négatif, en retard); vert caisse (entrées, rythme, concilié); laiton (ajout, sélection). */
+  /* Paper, sheet, ink; ledger red (over, negative, late); cash green (income, pace, reconciled); brass (add, selection). */
   --fond: light-dark(#EDF2EA, #0D1613); --carte: light-dark(#FBFCFA, #15211C); --encre: light-dark(#14202B, #E7EFEA);
   --doux: light-dark(#4F5D57, #A2B3AB); --ligne: light-dark(#D3DCD1, #2A3A33);
   --or: light-dark(#B3832F, #D9A54E); --or-vif: light-dark(#B3832F, #D9A54E); --laiton-texte: #14202B;
@@ -251,14 +251,14 @@ body { font-feature-settings: 'tnum' 1; }
 .chiffre, .moyen, .montant, .duo strong, .tx-d { font-stretch: 75%; font-weight: 700; }
 .chiffre { letter-spacing: 0; }
 h1, h2, h3 { font-weight: 700; }
-/* Deux encres : « attention » et « trop vite » n'ont plus de couleur, ils se lisent par le mot et par le repère de la jauge. */
+/* Two inks: "attention" and "trop vite" have no colour of their own, they read through the word and the gauge marker. */
 .etat-attention, .etat-trop_vite { color: var(--encre); }
 .jauge-attention, .jauge-trop_vite { background: var(--encre) !important; }
 .jauge { position: relative; }
 .jauge .repere { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--or); }
-/* Laiton : le bouton d'ajout et l'élément sélectionné, rien d'autre. */
+/* Brass: the add button and the selected item, nothing else. */
 .fab { color: var(--laiton-texte); }
 .puce-choix input:checked + span, .onglets a[aria-current="page"] { background: var(--or-vif); color: var(--laiton-texte); border-color: var(--or-vif); }
-/* Des lignes plutôt que des boîtes : les listes se lisent comme un registre. */
+/* Lines rather than boxes: lists read like a ledger. */
 .menu li a { border-radius: 0; border-width: 0 0 1px; background: transparent; margin: 0; }
 .embleme { border-color: var(--or); }

@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-/* Accueil au jour le jour : disponible aujourd'hui, puis ce qui sort et entre d'ici la prochaine entrée (maquette 3). */
+/* Day-to-day home screen: available today, then what goes out and comes in until the next income (mockup 3). */
 
 if ($chemin === '/' && $methode === 'GET') {
     $auj = aujourdhui();
     $a = accueil($auj);
     $doute = (bool)$a['doutes'];
     $h = '<header class="tete accueil"><div><p class="sous">' . e(ucfirst(date_longue($auj))) . '</p><h1>Bonjour ' . e((string)reglage('prenom')) . '</h1></div></header>';
-    // Disponible : le calcul est montré en lignes de registre, pas caché dans une phrase (05, section 8.4).
+    // Available: the computation is shown as ledger lines, not hidden in a sentence (UI audit, section 8.4).
     $h .= '<section class="carte principale' . ($doute ? ' doute' : '') . '"><p class="petit">Disponible aujourd\'hui</p>';
     if ($doute) {
         $h .= '<p class="chiffre">non concilié</p><ul class="petit">' . implode('', array_map(fn($d) => '<li>' . e($d) . '</li>', $a['doutes'])) . '</ul>';
@@ -20,7 +20,7 @@ if ($chemin === '/' && $methode === 'GET') {
     $h .= '<p class="puces"><span>Épargne à côté : ' . e(montant_format($a['epargne'])) . '</span><span class="' . ($a['zone_serree'] ? 'serre' : '') . '">Point le plus bas : '
         . e(montant_format($a['min'])) . ' le ' . e(date_courte($a['min_jour'])) . '</span></p></section>';
 
-    // À faire : une ligne par chose à régler, chacune mène à l'écran qui la règle (R-23).
+    // To do: one line per thing to settle, each leading to the screen that settles it (R-23).
     $faire = [];
     if ($a['jours_import'] === null || $a['jours_import'] > reglage('synchro_alerte_jours')) {
         $faire[] = ['/admin/donnees', $a['jours_import'] === null ? 'Aucune synchro reçue encore' : 'Synchro en retard : il y a ' . $a['jours_import'] . ' jours', true];
@@ -66,5 +66,5 @@ if ($chemin === '/journal' && $methode === 'GET') {
     page('Journal', $h, 'plus');
 }
 
-// La page Plus est remplacée par le menu du compte en haut; l'ancienne adresse ramène à l'accueil.
+// The "Plus" page is replaced by the account menu at the top; the old address goes back to the home screen.
 if ($chemin === '/plus' && $methode === 'GET') rediriger('/');
