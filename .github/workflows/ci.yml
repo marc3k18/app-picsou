@@ -37,5 +37,9 @@ jobs:
           sudo groupadd --system picsou
           sudo useradd --system --gid picsou picsou
 
+      # logrotate refuses a config file not owned by root, as it is in production (root:picsou).
+      - name: Give the logrotate file production ownership
+        run: sudo chown root:root deploy/logrotate/picsou
+
       - name: Run the test suite
         run: sudo env "PATH=$PATH" bash bin/essais.sh
